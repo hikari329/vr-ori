@@ -11,6 +11,7 @@ using UnityEngine.XR;
 public sealed class PlayerBallLauncher : MonoBehaviour
 {
     [SerializeField] private GameplaySettings settings;
+    private const float ControlReferenceSize = 480f;
 
     private sealed class Ball
     {
@@ -50,7 +51,7 @@ public sealed class PlayerBallLauncher : MonoBehaviour
         {
             screenControls.SetActive(!XRSettings.isDeviceActive && !rightHand.isValid);
             Rect safeArea = Screen.safeArea;
-            float screenScale = Mathf.Min(Screen.width / 800f, Screen.height / 600f);
+            float screenScale = Mathf.Max(0.01f, Mathf.Min(Screen.width, Screen.height) / ControlReferenceSize);
             fireButton.anchoredPosition = new Vector2(
                 (safeArea.center.x - Screen.width * 0.5f) / screenScale,
                 20f + safeArea.yMin / screenScale);
@@ -151,7 +152,7 @@ public sealed class PlayerBallLauncher : MonoBehaviour
         screenControls.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
         CanvasScaler scaler = screenControls.GetComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(800f, 600f);
+        scaler.referenceResolution = Vector2.one * ControlReferenceSize;
         scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
 
         if (EventSystem.current == null)
