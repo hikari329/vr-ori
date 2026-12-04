@@ -1,0 +1,15 @@
+fileFormatVersion: 2
+guid: d7050cec14494861aac60146d22babe2
+PluginImporter:
+  serializedVersion: 2
+  platformData:
+  - first:
+      Any:
+    second:
+      enabled: 0
+      settings: {}
+  - first:
+      WebGL: WebGL
+    second:
+      enabled: 1
+      settings: {}
