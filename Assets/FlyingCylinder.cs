@@ -84,7 +84,9 @@ public sealed class FlyingCylinder : MonoBehaviour
         float launchPhase = (float)(((launchTime - firstLaunchTime) * settings.OrbitDegreesPerSecond) % 360.0);
         Vector3 direction = Quaternion.AngleAxis(slotAngle + launchPhase, axis) * shellDirection;
         float orbitRadius = shell * settings.ShellSpacing;
-        float startDistance = Mathf.Max(settings.MinimumStartDistance, orbitRadius + settings.ShellSpacing);
+        float startDistance = settings.SpawnOnOrbit
+            ? orbitRadius
+            : Mathf.Max(settings.MinimumStartDistance, orbitRadius + settings.ShellSpacing);
 
         GameObject cylinder = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
         cylinder.name = "Flying Cylinder";
@@ -101,7 +103,8 @@ public sealed class FlyingCylinder : MonoBehaviour
             OrbitRadius = orbitRadius,
             StartDistance = startDistance,
             ApproachDuration = (startDistance - orbitRadius) / settings.ApproachSpeed,
-            LaunchTime = launchTime
+            LaunchTime = launchTime,
+            IsOrbiting = settings.SpawnOnOrbit
         });
     }
 

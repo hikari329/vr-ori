@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: GameplaySettings
   m_EditorClassIdentifier:
   CylinderVisualPrefab: {fileID: 0}
+  SpawnOnOrbit: 1
   MinimumStartDistance: 105
   ShellSpacing: 2
   ApproachSpeed: 25

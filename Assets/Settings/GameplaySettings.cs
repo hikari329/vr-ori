@@ -5,7 +5,9 @@ public sealed class GameplaySettings : ScriptableObject
     [Header("Cylinders")]
     [Tooltip("Optional appearance prefab. Its colliders are ignored.")]
     public GameObject CylinderVisualPrefab;
-    [Min(100.01f), Tooltip("Minimum launch distance in metres.")]
+    [Tooltip("Spawn cylinders directly on their assigned orbit.")]
+    public bool SpawnOnOrbit = true;
+    [Min(100.01f), Tooltip("Minimum launch distance in metres when Spawn On Orbit is off.")]
     public float MinimumStartDistance = 105f;
     [Min(0.01f), Tooltip("Radius increase per shell in metres.")]
     public float ShellSpacing = 2f;
