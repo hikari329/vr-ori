@@ -36,6 +36,7 @@ public sealed class PlayerBallLauncher : MonoBehaviour
 
     private void Start()
     {
+        
         if (Application.isEditor || Application.isMobilePlatform ||
             Application.platform == RuntimePlatform.WebGLPlayer)
             CreateScreenControls();
