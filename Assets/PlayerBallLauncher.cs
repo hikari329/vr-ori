@@ -50,8 +50,10 @@ public sealed class PlayerBallLauncher : MonoBehaviour
 
         if (screenControls != null)
         {
-            screenControls.SetActive(!XRSettings.isDeviceActive && !rightHand.isValid);
+            screenControls.SetActive(Application.isEditor || (!XRSettings.isDeviceActive && !rightHand.isValid));
             Rect safeArea = Screen.safeArea;
+            if (safeArea.width <= 0f || safeArea.height <= 0f)
+                safeArea = new Rect(0f, 0f, Screen.width, Screen.height);
             float screenScale = Mathf.Max(0.01f, Mathf.Min(Screen.width, Screen.height) / ControlReferenceSize);
             fireButton.anchoredPosition = new Vector2(
                 (safeArea.center.x - Screen.width * 0.5f) / screenScale,
@@ -147,9 +149,9 @@ public sealed class PlayerBallLauncher : MonoBehaviour
 
     private void CreateScreenControls()
     {
-        screenControls = new GameObject("On-screen Fire Controls", typeof(Canvas), typeof(CanvasScaler),
-            typeof(GraphicRaycaster));
-        screenControls.transform.SetParent(transform, false);
+        // A screen-space overlay canvas must stay at the scene root.
+        screenControls = new GameObject("On-screen Fire Controls", typeof(RectTransform), typeof(Canvas),
+            typeof(CanvasScaler), typeof(GraphicRaycaster));
         screenControls.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
         CanvasScaler scaler = screenControls.GetComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
@@ -192,6 +194,14 @@ public sealed class PlayerBallLauncher : MonoBehaviour
 
     private void RequestFire() => fireRequested = true;
 
+    private void OnDisable()
+    {
+        if (screenControls != null)
+            screenControls.SetActive(false);
+
+        fireRequested = false;
+    }
+
     private void OnApplicationFocus(bool hasFocus)
     {
         if (hasFocus)
@@ -204,6 +214,9 @@ public sealed class PlayerBallLauncher : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (screenControls != null)
+            Destroy(screenControls);
+
         foreach (Ball ball in balls)
             Destroy(ball.Object);
     }
