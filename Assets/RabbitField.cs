@@ -12,6 +12,7 @@ public sealed class RabbitField : MonoBehaviour
         public BoxCollider Collider;
         public Vector3 Takeoff;
         public Vector3 Landing;
+        public int OffspringCount;
     }
 
     private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
@@ -47,7 +48,8 @@ public sealed class RabbitField : MonoBehaviour
                 Rabbit rabbit = rabbits[i];
                 Vector3 landing = rabbit.Landing;
                 BeginHop(rabbit, landing);
-                SpawnRabbit(landing);
+                for (int child = 0; child < rabbit.OffspringCount; child++)
+                    SpawnRabbit(landing);
             }
         }
 
@@ -109,17 +111,23 @@ public sealed class RabbitField : MonoBehaviour
 
     private void SpawnRabbit(Vector3 position)
     {
+        float rareChance = settings.RareRabbitChance;
+        bool isRare = rareChance >= 1f || Random.value < rareChance;
+        GameObject prefab = isRare ? settings.RareRabbitVisualPrefab : settings.RabbitVisualPrefab;
         GameObject model = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        model.name = "Rabbit";
+        model.name = isRare ? "Rare Rabbit" : "Rabbit";
         model.transform.SetParent(field, false);
         model.transform.localScale = Vector3.one * settings.RabbitSize;
         BoxCollider collider = model.GetComponent<BoxCollider>();
         collider.isTrigger = true;
-        PrimitiveVisual.Attach(model, settings.RabbitVisualPrefab);
-        if (settings.RabbitVisualPrefab == null)
-            Tint(model.transform.Find("Visual").GetComponent<MeshRenderer>(), new Color(1f, 0.66f, 0.78f));
+        PrimitiveVisual.Attach(model, prefab);
+        if (prefab == null)
+        {
+            Color color = isRare ? new Color(1f, 0.76f, 0.16f) : new Color(1f, 0.66f, 0.78f);
+            Tint(model.transform.Find("Visual").GetComponent<MeshRenderer>(), color);
+        }
 
-        var rabbit = new Rabbit { Collider = collider };
+        var rabbit = new Rabbit { Collider = collider, OffspringCount = isRare ? 3 : 1 };
         position.y = center.y + settings.RabbitSize * 0.5f;
         model.transform.position = position;
         BeginHop(rabbit, position);

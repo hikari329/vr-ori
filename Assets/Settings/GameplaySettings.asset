@@ -13,6 +13,8 @@ MonoBehaviour:
   m_Name: GameplaySettings
   m_EditorClassIdentifier: 
   RabbitVisualPrefab: {fileID: 0}
+  RareRabbitVisualPrefab: {fileID: 0}
+  RareRabbitChance: 0.02
   RabbitSize: 0.65
   RabbitHopInterval: 2
   RabbitJumpHeight: 1.2
