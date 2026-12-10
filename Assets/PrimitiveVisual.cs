@@ -2,7 +2,7 @@ using UnityEngine;
 
 internal static class PrimitiveVisual
 {
-    public static Mesh Attach(GameObject root, GameObject prefab)
+    public static void Attach(GameObject root, GameObject prefab)
     {
         MeshFilter originalFilter = root.GetComponent<MeshFilter>();
         MeshRenderer originalRenderer = root.GetComponent<MeshRenderer>();
@@ -29,6 +29,5 @@ internal static class PrimitiveVisual
         originalRenderer.enabled = false;
         Object.Destroy(originalRenderer);
         Object.Destroy(originalFilter);
-        return originalMesh;
     }
 }

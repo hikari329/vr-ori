@@ -3,11 +3,13 @@ using UnityEngine.InputSystem;
 using UnityEngine.XR;
 
 [DisallowMultipleComponent]
-public sealed class FixedPlayerView : MonoBehaviour
+public sealed class PlayerView : MonoBehaviour
 {
     [SerializeField] private GameplaySettings settings;
 
     private InputAction look;
+    private InputAction move;
+    private Vector3 arenaCenter;
     private float yaw;
     private float pitch;
     private bool hasSensorOrigin;
@@ -38,6 +40,8 @@ public sealed class FixedPlayerView : MonoBehaviour
     private void Awake()
     {
         look = InputSystem.actions.FindAction("Player/Look", throwIfNotFound: true);
+        move = InputSystem.actions.FindAction("Player/Move", throwIfNotFound: true);
+        arenaCenter = transform.position;
         Vector3 angles = transform.localEulerAngles;
         yaw = angles.y;
         pitch = Mathf.DeltaAngle(0f, angles.x);
@@ -63,6 +67,57 @@ public sealed class FixedPlayerView : MonoBehaviour
     }
 
     private void Update()
+    {
+        Vector2 touchMove = ReadTouchMove(out bool movementTouch);
+        UpdateView(movementTouch);
+
+        Vector2 direction = move.ReadValue<Vector2>();
+        if (direction == Vector2.zero)
+        {
+            var leftHand = InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
+            leftHand.TryGetFeatureValue(UnityEngine.XR.CommonUsages.primary2DAxis, out direction);
+        }
+        direction = Vector2.ClampMagnitude(direction + touchMove, 1f);
+
+        Vector3 forward = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
+        if (forward.sqrMagnitude < 0.0001f)
+            forward = Vector3.Cross(Vector3.ProjectOnPlane(transform.right, Vector3.up), Vector3.up);
+        forward.Normalize();
+        Vector3 right = Vector3.Cross(Vector3.up, forward);
+        Vector3 position = transform.position +
+            (forward * direction.y + right * direction.x) * (settings.MoveSpeed * Time.deltaTime);
+        float limit = settings.ArenaHalfSize - 0.1f;
+        position.x = Mathf.Clamp(position.x, arenaCenter.x - limit, arenaCenter.x + limit);
+        position.z = Mathf.Clamp(position.z, arenaCenter.z - limit, arenaCenter.z + limit);
+        transform.position = position;
+    }
+
+    private static Vector2 ReadTouchMove(out bool movementTouch)
+    {
+        movementTouch = false;
+        Touchscreen touchscreen = Touchscreen.current;
+        if (touchscreen == null)
+            return Vector2.zero;
+
+        foreach (var touch in touchscreen.touches)
+        {
+            if (!touch.press.isPressed)
+                continue;
+
+            Vector2 start = touch.startPosition.ReadValue();
+            if (start.x >= Screen.width / 3f)
+                continue;
+
+            movementTouch = true;
+            float dragRadius = Mathf.Max(1f, Mathf.Min(Screen.width, Screen.height) * 0.12f);
+            Vector2 displacement = (touch.position.ReadValue() - start) / dragRadius;
+            return displacement.sqrMagnitude < 0.01f ? Vector2.zero : Vector2.ClampMagnitude(displacement, 1f);
+        }
+
+        return Vector2.zero;
+    }
+
+    private void UpdateView(bool movementTouch)
     {
         var headset = InputDevices.GetDeviceAtXRNode(XRNode.Head);
         if (headset.TryGetFeatureValue(UnityEngine.XR.CommonUsages.deviceRotation, out Quaternion rotation))
@@ -90,6 +145,9 @@ public sealed class FixedPlayerView : MonoBehaviour
         }
 
         hasSensorOrigin = false;
+        if (movementTouch && look.activeControl?.device is Touchscreen)
+            return;
+
         Vector2 input = look.ReadValue<Vector2>();
         if (input == Vector2.zero)
             return;

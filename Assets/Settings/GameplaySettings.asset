@@ -12,14 +12,14 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0c5cbb196931438ca2d3a4a8725f6ce1, type: 3}
   m_Name: GameplaySettings
   m_EditorClassIdentifier: 
-  CylinderVisualPrefab: {fileID: 0}
-  SpawnOnOrbit: 1
-  MinimumStartDistance: 105
-  ShellSpacing: 2
-  ApproachSpeed: 25
-  OrbitDegreesPerSecond: 90
-  SpawnInterval: 5
-  InclinedOrbitDegrees: 45
+  RabbitVisualPrefab: {fileID: 0}
+  RabbitSize: 0.65
+  RabbitHopInterval: 2
+  RabbitJumpHeight: 1.2
+  RabbitHopDistance: 1.8
+  RabbitLimit: 128
+  MoveSpeed: 4
+  ArenaHalfSize: 12
   BallVisualPrefab: {fileID: 0}
   BallRadius: 0.06
   BallSpeed: 35

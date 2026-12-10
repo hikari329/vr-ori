@@ -7,7 +7,7 @@ using UnityEngine.UI;
 using UnityEngine.XR;
 
 [DisallowMultipleComponent]
-[RequireComponent(typeof(FlyingCylinder))]
+[RequireComponent(typeof(RabbitField))]
 public sealed class PlayerBallLauncher : MonoBehaviour
 {
     [SerializeField] private GameplaySettings settings;
@@ -21,7 +21,7 @@ public sealed class PlayerBallLauncher : MonoBehaviour
     }
 
     private readonly List<Ball> balls = new();
-    private FlyingCylinder flyingCylinder;
+    private RabbitField rabbitField;
     private GameObject screenControls;
     private RectTransform fireButton;
     private HoldFireButton holdFireButton;
@@ -31,7 +31,7 @@ public sealed class PlayerBallLauncher : MonoBehaviour
 
     private void Awake()
     {
-        flyingCylinder = GetComponent<FlyingCylinder>();
+        rabbitField = GetComponent<RabbitField>();
     }
 
     private void Start()
@@ -97,15 +97,10 @@ public sealed class PlayerBallLauncher : MonoBehaviour
         Vector3 origin = ball.Object.transform.position;
         float stepTime = Mathf.Min(Time.deltaTime, ball.RemainingTime);
         float distance = settings.BallSpeed * stepTime;
-        Collider target = FindCylinder(origin, ball.Direction, distance);
+        Collider target = FindRabbit(origin, ball.Direction, distance);
         if (target != null)
         {
-            if (!flyingCylinder.Protects(target))
-            {
-                target.gameObject.SetActive(false);
-                Destroy(target.gameObject);
-            }
-
+            rabbitField.RemoveRabbit(target);
             RemoveBall(index);
             return;
         }
@@ -117,28 +112,28 @@ public sealed class PlayerBallLauncher : MonoBehaviour
             ball.Object.transform.position = origin + ball.Direction * distance;
     }
 
-    private Collider FindCylinder(Vector3 origin, Vector3 direction, float distance)
+    private Collider FindRabbit(Vector3 origin, Vector3 direction, float distance)
     {
         foreach (Collider overlap in Physics.OverlapSphere(
                      origin, settings.BallRadius, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide))
         {
-            if (flyingCylinder.IsCylinder(overlap))
+            if (rabbitField.IsTarget(overlap))
                 return overlap;
         }
 
-        Collider nearestCylinder = null;
+        Collider nearestRabbit = null;
         float nearestDistance = float.PositiveInfinity;
         foreach (RaycastHit hit in Physics.SphereCastAll(
                      origin, settings.BallRadius, direction, distance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide))
         {
-            if (hit.distance < nearestDistance && flyingCylinder.IsCylinder(hit.collider))
+            if (hit.distance < nearestDistance && rabbitField.IsTarget(hit.collider))
             {
                 nearestDistance = hit.distance;
-                nearestCylinder = hit.collider;
+                nearestRabbit = hit.collider;
             }
         }
 
-        return nearestCylinder;
+        return nearestRabbit;
     }
 
     private void RemoveBall(int index)
