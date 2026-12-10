@@ -1,0 +1,162 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+internal sealed class CagePlayerCollision
+{
+    private const float HalfWidth = 0.3f;
+    private const float HalfHeight = 0.8f;
+    private const float Clearance = 0.001f;
+    private const float EscapeStep = 0.15f;
+    private const float CrushDelay = 0.4f;
+
+    private readonly RabbitField rabbitField;
+    private readonly Vector3 cageCenter;
+    private readonly float cageLimit;
+    private readonly BoxCollider body;
+    private readonly List<Bounds> contacts = new();
+    private Collider[] nearby = new Collider[32];
+    private float trappedTime;
+
+    public CagePlayerCollision(RabbitField rabbitField, Vector3 eyePosition, float halfSize)
+    {
+        this.rabbitField = rabbitField;
+        cageCenter = eyePosition;
+        cageLimit = halfSize - HalfWidth;
+        body = new GameObject("Player Hitbox").AddComponent<BoxCollider>();
+        body.isTrigger = true;
+        body.center = Vector3.down * 0.2f;
+        body.size = new Vector3(HalfWidth * 2f, HalfHeight * 2f, HalfWidth * 2f);
+        body.transform.position = eyePosition;
+    }
+
+    public Vector3 Move(Vector3 position, Vector3 movement, float deltaTime)
+    {
+        CollectContacts(position, movement.magnitude);
+        for (int i = 0; i < 4; i++)
+        {
+            float pressure = MeasurePressure(position, out Vector3 push);
+            if (pressure <= Clearance)
+                break;
+
+            Vector3 pushed = ClampToCage(position + Vector3.ClampMagnitude(push, EscapeStep));
+            if (MeasurePressure(pushed, out _) >= pressure - Clearance)
+                break;
+
+            position = pushed;
+        }
+
+        // Short steps and separate axes keep movement from crossing rabbits or sticking to their sides.
+        int steps = Mathf.Max(1, Mathf.CeilToInt(movement.magnitude / EscapeStep));
+        Vector3 step = movement / steps;
+        for (int i = 0; i < steps; i++)
+        {
+            position = TryMove(position, new Vector3(step.x, 0f, 0f));
+            position = TryMove(position, new Vector3(0f, 0f, step.z));
+        }
+
+        float remainingPressure = MeasurePressure(position, out _);
+        trappedTime = remainingPressure > Clearance && !HasEscape(position, remainingPressure)
+            ? trappedTime + deltaTime
+            : 0f;
+        if (trappedTime >= CrushDelay)
+            rabbitField.EndGame();
+
+        body.transform.position = position;
+        return position;
+    }
+
+    private void CollectContacts(Vector3 position, float travel)
+    {
+        contacts.Clear();
+        float reach = HalfWidth + travel + 8f * EscapeStep;
+        Vector3 extents = new Vector3(reach, HalfHeight, reach);
+        Physics.SyncTransforms();
+        int count = Physics.OverlapBoxNonAlloc(position + body.center, extents, nearby,
+            Quaternion.identity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
+        while (count == nearby.Length)
+        {
+            Array.Resize(ref nearby, nearby.Length * 2);
+            count = Physics.OverlapBoxNonAlloc(position + body.center, extents, nearby,
+                Quaternion.identity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            if (rabbitField.IsTarget(nearby[i]))
+                contacts.Add(nearby[i].bounds);
+            nearby[i] = null;
+        }
+    }
+
+    private Vector3 TryMove(Vector3 position, Vector3 step)
+    {
+        Vector3 next = ClampToCage(position + step);
+        return MeasurePressure(next, out _) <= MeasurePressure(position, out _) + Clearance
+            ? next
+            : position;
+    }
+
+    private bool HasEscape(Vector3 position, float pressure)
+    {
+        for (int direction = 0; direction < 16; direction++)
+        {
+            float angle = direction * (2f * Mathf.PI / 16f);
+            Vector3 step = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * EscapeStep;
+            Vector3 next = position;
+            // A level first step can still lead around the side of a rabbit.
+            for (int i = 0; i < 4; i++)
+            {
+                next = ClampToCage(next + step);
+                float nextPressure = MeasurePressure(next, out _);
+                if (nextPressure > pressure + Clearance)
+                    break;
+                if (nextPressure < pressure - Clearance)
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    private float MeasurePressure(Vector3 position, out Vector3 push)
+    {
+        float total = 0f;
+        float strongest = 0f;
+        push = Vector3.zero;
+        Vector3 center = position + body.center;
+        foreach (Bounds rabbit in contacts)
+        {
+            Vector3 difference = center - rabbit.center;
+            if (Mathf.Abs(difference.y) >= HalfHeight + rabbit.extents.y)
+                continue;
+
+            float overlapX = HalfWidth + rabbit.extents.x - Mathf.Abs(difference.x);
+            float overlapZ = HalfWidth + rabbit.extents.z - Mathf.Abs(difference.z);
+            float overlap = Mathf.Min(overlapX, overlapZ);
+            if (overlap <= 0f)
+                continue;
+
+            total += overlap * overlap;
+            if (overlap > strongest)
+            {
+                strongest = overlap;
+                push = overlapX < overlapZ
+                    ? Vector3.right * (Mathf.Sign(difference.x) * (overlap + Clearance))
+                    : Vector3.forward * (Mathf.Sign(difference.z) * (overlap + Clearance));
+            }
+        }
+
+        return total;
+    }
+
+    private Vector3 ClampToCage(Vector3 position)
+    {
+        position.x = Mathf.Clamp(position.x, cageCenter.x - cageLimit, cageCenter.x + cageLimit);
+        position.z = Mathf.Clamp(position.z, cageCenter.z - cageLimit, cageCenter.z + cageLimit);
+        return position;
+    }
+
+    public void Destroy() => Object.Destroy(body.gameObject);
+}

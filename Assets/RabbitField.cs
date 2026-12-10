@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
+[DefaultExecutionOrder(-100)]
 [DisallowMultipleComponent]
 public sealed class RabbitField : MonoBehaviour
 {
@@ -24,14 +25,7 @@ public sealed class RabbitField : MonoBehaviour
     {
         center = transform.position - Vector3.up;
         field = new GameObject("Rabbit Field").transform;
-        GameObject ground = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        ground.name = "Ground";
-        ground.transform.SetParent(field, false);
-        ground.transform.position = center - Vector3.up * 0.05f;
-        float width = 2f * settings.ArenaHalfSize;
-        ground.transform.localScale = new Vector3(width, 0.1f, width);
-        ground.GetComponent<BoxCollider>().enabled = false;
-        Tint(ground.GetComponent<MeshRenderer>(), new Color(0.37f, 0.58f, 0.42f));
+        CreateCage();
 
         Vector3 forward = Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
         SpawnRabbit(center + forward * 3f);
@@ -39,6 +33,9 @@ public sealed class RabbitField : MonoBehaviour
 
     private void Update()
     {
+        if (IsGameOver)
+            return;
+
         float duration = Mathf.Max(0.1f, settings.RabbitHopInterval);
         hopElapsed += Time.deltaTime;
         while (hopElapsed >= duration)
@@ -50,8 +47,7 @@ public sealed class RabbitField : MonoBehaviour
                 Rabbit rabbit = rabbits[i];
                 Vector3 landing = rabbit.Landing;
                 BeginHop(rabbit, landing);
-                if (rabbits.Count < settings.RabbitLimit)
-                    SpawnRabbit(landing);
+                SpawnRabbit(landing);
             }
         }
 
@@ -62,6 +58,40 @@ public sealed class RabbitField : MonoBehaviour
             rabbit.Collider.transform.position =
                 Vector3.Lerp(rabbit.Takeoff, rabbit.Landing, phase) + Vector3.up * height;
         }
+    }
+
+    public bool IsGameOver { get; private set; }
+
+    public void EndGame() => IsGameOver = true;
+
+    private void CreateCage()
+    {
+        float halfSize = settings.ArenaHalfSize;
+        const float wallHeight = 2f;
+        const float wallThickness = 0.16f;
+        float width = halfSize * 2f;
+        float wallOffset = halfSize + wallThickness * 0.5f;
+        Vector3 wallCenter = center + Vector3.up * (wallHeight * 0.5f);
+        Color wallColor = new Color(0.43f, 0.46f, 0.51f);
+        CreateBlock("Floor", center - Vector3.up * 0.05f,
+            new Vector3(width, 0.1f, width), new Color(0.37f, 0.58f, 0.42f));
+        for (int side = -1; side <= 1; side += 2)
+        {
+            CreateBlock("Cage Wall", wallCenter + Vector3.right * (side * wallOffset),
+                new Vector3(wallThickness, wallHeight, width + 2f * wallThickness), wallColor);
+            CreateBlock("Cage Wall", wallCenter + Vector3.forward * (side * wallOffset),
+                new Vector3(width, wallHeight, wallThickness), wallColor);
+        }
+    }
+
+    private void CreateBlock(string blockName, Vector3 position, Vector3 scale, Color color)
+    {
+        GameObject block = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        block.name = blockName;
+        block.transform.SetParent(field, false);
+        block.transform.position = position;
+        block.transform.localScale = scale;
+        Tint(block.GetComponent<MeshRenderer>(), color);
     }
 
     public bool IsTarget(Collider target) => targets.ContainsKey(target);
@@ -99,7 +129,10 @@ public sealed class RabbitField : MonoBehaviour
 
     private void BeginHop(Rabbit rabbit, Vector3 takeoff)
     {
-        Vector2 offset = Random.insideUnitCircle.normalized * settings.RabbitHopDistance;
+        Vector3 towardPlayer = Vector3.ProjectOnPlane(transform.position - takeoff, Vector3.up);
+        Vector2 chase = new Vector2(towardPlayer.x, towardPlayer.z).normalized;
+        Vector2 offset = (Random.insideUnitCircle.normalized + 0.5f * chase).normalized *
+            settings.RabbitHopDistance;
         float limit = Mathf.Max(0f, settings.ArenaHalfSize - settings.RabbitSize * 0.5f);
         rabbit.Takeoff = takeoff;
         rabbit.Landing = new Vector3(

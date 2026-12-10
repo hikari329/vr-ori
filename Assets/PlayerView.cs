@@ -9,7 +9,8 @@ public sealed class PlayerView : MonoBehaviour
 
     private InputAction look;
     private InputAction move;
-    private Vector3 arenaCenter;
+    private RabbitField rabbitField;
+    private CagePlayerCollision collision;
     private float yaw;
     private float pitch;
     private bool hasSensorOrigin;
@@ -41,7 +42,8 @@ public sealed class PlayerView : MonoBehaviour
     {
         look = InputSystem.actions.FindAction("Player/Look", throwIfNotFound: true);
         move = InputSystem.actions.FindAction("Player/Move", throwIfNotFound: true);
-        arenaCenter = transform.position;
+        rabbitField = GetComponent<RabbitField>();
+        collision = new CagePlayerCollision(rabbitField, transform.position, settings.ArenaHalfSize);
         Vector3 angles = transform.localEulerAngles;
         yaw = angles.y;
         pitch = Mathf.DeltaAngle(0f, angles.x);
@@ -70,6 +72,8 @@ public sealed class PlayerView : MonoBehaviour
     {
         Vector2 touchMove = ReadTouchMove(out bool movementTouch);
         UpdateView(movementTouch);
+        if (rabbitField.IsGameOver)
+            return;
 
         Vector2 direction = move.ReadValue<Vector2>();
         if (direction == Vector2.zero)
@@ -84,13 +88,12 @@ public sealed class PlayerView : MonoBehaviour
             forward = Vector3.Cross(Vector3.ProjectOnPlane(transform.right, Vector3.up), Vector3.up);
         forward.Normalize();
         Vector3 right = Vector3.Cross(Vector3.up, forward);
-        Vector3 position = transform.position +
-            (forward * direction.y + right * direction.x) * (settings.MoveSpeed * Time.deltaTime);
-        float limit = settings.ArenaHalfSize - 0.1f;
-        position.x = Mathf.Clamp(position.x, arenaCenter.x - limit, arenaCenter.x + limit);
-        position.z = Mathf.Clamp(position.z, arenaCenter.z - limit, arenaCenter.z + limit);
-        transform.position = position;
+        Vector3 movement = (forward * direction.y + right * direction.x) *
+            (settings.MoveSpeed * Time.deltaTime);
+        transform.position = collision.Move(transform.position, movement, Time.deltaTime);
     }
+
+    private void OnDestroy() => collision?.Destroy();
 
     private static Vector2 ReadTouchMove(out bool movementTouch)
     {

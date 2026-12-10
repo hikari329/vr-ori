@@ -10,7 +10,6 @@ public sealed class GameplaySettings : ScriptableObject
     public float RabbitHopInterval = 2f;
     [Min(0f)] public float RabbitJumpHeight = 1.2f;
     [Min(0f)] public float RabbitHopDistance = 1.8f;
-    [Min(1)] public int RabbitLimit = 128;
 
     [Header("Movement")]
     [Min(0.1f)] public float MoveSpeed = 4f;

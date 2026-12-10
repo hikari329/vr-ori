@@ -23,6 +23,7 @@ public sealed class PlayerBallLauncher : MonoBehaviour
     private readonly List<Ball> balls = new();
     private RabbitField rabbitField;
     private GameObject screenControls;
+    private GameObject gameOverBanner;
     private RectTransform fireButton;
     private HoldFireButton holdFireButton;
     private bool questButtonHeld;
@@ -43,6 +44,13 @@ public sealed class PlayerBallLauncher : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (rabbitField.IsGameOver)
+        {
+            if (gameOverBanner == null)
+                ShowGameOver();
+            return;
+        }
+
         InputDevice rightHand = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
         bool pressed = rightHand.TryGetFeatureValue(CommonUsages.primaryButton, out bool held) && held;
         fireRequested |= pressed && !questButtonHeld;
@@ -75,6 +83,52 @@ public sealed class PlayerBallLauncher : MonoBehaviour
             LaunchBall();
             nextFireTime = now + settings.FireInterval;
         }
+    }
+
+    private void ShowGameOver()
+    {
+        if (screenControls != null)
+            screenControls.SetActive(false);
+        for (int i = balls.Count - 1; i >= 0; i--)
+            RemoveBall(i);
+
+        gameOverBanner = new GameObject("Game Over", typeof(RectTransform), typeof(Canvas));
+        Canvas canvas = gameOverBanner.GetComponent<Canvas>();
+        if (!Application.isEditor && XRSettings.isDeviceActive)
+        {
+            canvas.renderMode = RenderMode.WorldSpace;
+            var frame = (RectTransform)gameOverBanner.transform;
+            frame.SetParent(transform, false);
+            frame.localPosition = Vector3.forward * 1.25f;
+            frame.localScale = Vector3.one * 0.0025f;
+            frame.sizeDelta = new Vector2(360f, 140f);
+        }
+        else
+        {
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 10;
+            CanvasScaler scaler = gameOverBanner.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = Vector2.one * ControlReferenceSize;
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
+        }
+
+        var panel = new GameObject("Loss Message", typeof(RectTransform), typeof(Image));
+        var panelRect = (RectTransform)panel.transform;
+        panelRect.SetParent(gameOverBanner.transform, false);
+        panelRect.sizeDelta = new Vector2(340f, 130f);
+        panel.GetComponent<Image>().color = new Color(0.12f, 0.08f, 0.12f, 0.95f);
+
+        var label = new GameObject("Label", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+        label.rectTransform.SetParent(panelRect, false);
+        label.rectTransform.anchorMin = Vector2.zero;
+        label.rectTransform.anchorMax = Vector2.one;
+        label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
+        label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        label.text = "GAME OVER\nCrushed by rabbits";
+        label.fontSize = 27;
+        label.alignment = TextAnchor.MiddleCenter;
+        label.color = Color.white;
     }
 
     private void LaunchBall()
@@ -211,6 +265,8 @@ public sealed class PlayerBallLauncher : MonoBehaviour
     {
         if (screenControls != null)
             Destroy(screenControls);
+        if (gameOverBanner != null)
+            Destroy(gameOverBanner);
 
         foreach (Ball ball in balls)
             Destroy(ball.Object);

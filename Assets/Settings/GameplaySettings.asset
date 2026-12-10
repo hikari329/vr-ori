@@ -17,7 +17,6 @@ MonoBehaviour:
   RabbitHopInterval: 2
   RabbitJumpHeight: 1.2
   RabbitHopDistance: 1.8
-  RabbitLimit: 128
   MoveSpeed: 4
   ArenaHalfSize: 12
   BallVisualPrefab: {fileID: 0}
