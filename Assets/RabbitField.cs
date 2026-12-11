@@ -14,6 +14,7 @@ public sealed class RabbitField : MonoBehaviour
         public Vector3 Landing;
         public int OffspringCount;
         public Vector3 Position;
+        public Vector3 PushOffset;
         public Rabbit NextInCell;
         public Vector3Int LandingSlot;
         public float HopElapsed;
@@ -96,9 +97,8 @@ public sealed class RabbitField : MonoBehaviour
         occupiedCells.Clear();
         foreach (Rabbit rabbit in rabbits)
         {
-            float phase = rabbit.HopElapsed / rabbit.HopDuration;
-            float height = settings.RabbitJumpHeight * 4f * phase * (1f - phase);
-            Vector3 intended = Vector3.Lerp(rabbit.Takeoff, rabbit.Landing, phase) + Vector3.up * height;
+            rabbit.PushOffset = Vector3.MoveTowards(rabbit.PushOffset, Vector3.zero, 0.6f * Time.deltaTime);
+            Vector3 intended = ClampRabbitToCage(HopPosition(rabbit) + rabbit.PushOffset, size);
             rabbit.Position = ResolveRabbitContact(intended, rabbit.Position, size);
             rabbit.Collider.transform.position = rabbit.Position;
 
@@ -106,6 +106,46 @@ public sealed class RabbitField : MonoBehaviour
             occupiedCells.TryGetValue(cell, out rabbit.NextInCell);
             occupiedCells[cell] = rabbit;
         }
+    }
+
+    private Vector3 HopPosition(Rabbit rabbit)
+    {
+        float phase = rabbit.HopElapsed / rabbit.HopDuration;
+        float height = settings.RabbitJumpHeight * 4f * phase * (1f - phase);
+        return Vector3.Lerp(rabbit.Takeoff, rabbit.Landing, phase) + Vector3.up * height;
+    }
+
+    private Vector3 ClampRabbitToCage(Vector3 position, float size)
+    {
+        float limit = Mathf.Max(0f, settings.ArenaHalfSize - size * 0.5f);
+        position.x = Mathf.Clamp(position.x, center.x - limit, center.x + limit);
+        position.z = Mathf.Clamp(position.z, center.z - limit, center.z + limit);
+        return position;
+    }
+
+    public bool CanPushRabbit(Collider target, Vector3 displacement)
+    {
+        if (!targets.TryGetValue(target, out Rabbit rabbit))
+            return false;
+
+        float size = settings.RabbitSize;
+        int steps = Mathf.Max(1, Mathf.CeilToInt(displacement.magnitude / (size * 0.5f)));
+        for (int i = 1; i <= steps; i++)
+        {
+            Vector3 position = rabbit.Position + displacement * ((float)i / steps);
+            if (position != ClampRabbitToCage(position, size) || FindOverlappingRabbit(position, size, rabbit) != null)
+                return false;
+        }
+
+        return true;
+    }
+
+    public void PushRabbit(Collider target, Vector3 displacement)
+    {
+        Rabbit rabbit = targets[target];
+        rabbit.Position += displacement;
+        rabbit.PushOffset = Vector3.ProjectOnPlane(rabbit.Position - HopPosition(rabbit), Vector3.up);
+        rabbit.Collider.transform.position = rabbit.Position;
     }
 
     private Vector3 ResolveRabbitContact(Vector3 intended, Vector3 previous, float size)
@@ -145,7 +185,7 @@ public sealed class RabbitField : MonoBehaviour
         return intended;
     }
 
-    private Rabbit FindOverlappingRabbit(Vector3 position, float size)
+    private Rabbit FindOverlappingRabbit(Vector3 position, float size, Rabbit ignored = null)
     {
         Vector3Int cell = CellAt(position, size);
         const float contactTolerance = 0.0001f;
@@ -157,6 +197,9 @@ public sealed class RabbitField : MonoBehaviour
             occupiedCells.TryGetValue(cell + new Vector3Int(x, y, z), out Rabbit rabbit);
             for (; rabbit != null; rabbit = rabbit.NextInCell)
             {
+                if (rabbit == ignored)
+                    continue;
+
                 Vector3 difference = position - rabbit.Position;
                 if (Mathf.Abs(difference.x) < overlapLimit &&
                     Mathf.Abs(difference.y) < overlapLimit &&
