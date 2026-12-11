@@ -27,6 +27,7 @@ public sealed class RabbitField : MonoBehaviour
     private static readonly Vector3[] SideDirections =
         { Vector3.right, Vector3.left, Vector3.forward, Vector3.back };
     private readonly List<Rabbit> rabbits = new();
+    private readonly List<(Rabbit Parent, double DueAt)> delayedBirths = new();
     private readonly Dictionary<Collider, Rabbit> targets = new();
     private readonly HashSet<Vector3Int> landingSlots = new();
     private readonly Dictionary<Vector3Int, Rabbit> occupiedCells = new();
@@ -88,17 +89,18 @@ public sealed class RabbitField : MonoBehaviour
             while (rabbit.HopElapsed >= rabbit.HopDuration)
             {
                 rabbit.HopElapsed -= rabbit.HopDuration;
-                CompleteLanding(rabbit, rabbit.Landing);
+                CompleteLanding(rabbit, rabbit.Landing, rabbit.LandingSlot.y > 0);
             }
 
             if (rabbit.HopElapsed >= rabbit.HopDuration * 0.5f && TryLandOnRabbit(rabbit, out Vector3 landing))
             {
                 rabbit.HopElapsed = 0f;
                 rabbit.PushOffset = Vector3.zero;
-                CompleteLanding(rabbit, landing);
+                CompleteLanding(rabbit, landing, true);
             }
         }
 
+        ProcessDelayedBirths();
         float size = settings.RabbitSize;
         occupiedCells.Clear();
         foreach (Rabbit rabbit in rabbits)
@@ -125,12 +127,44 @@ public sealed class RabbitField : MonoBehaviour
         }
     }
 
-    private void CompleteLanding(Rabbit rabbit, Vector3 landing)
+    private void CompleteLanding(Rabbit rabbit, Vector3 landing, bool onStack)
     {
         landingSlots.Remove(rabbit.LandingSlot);
         BeginHop(rabbit, landing);
+        if (onStack)
+        {
+            double dueAt = Time.timeAsDouble + Mathf.Max(0.1f, settings.StackedBirthDelay);
+            delayedBirths.Add((rabbit, dueAt));
+            return;
+        }
+
+        SpawnOffspring(rabbit, landing);
+    }
+
+    private void ProcessDelayedBirths()
+    {
+        double now = Time.timeAsDouble;
+        for (int i = delayedBirths.Count - 1; i >= 0; i--)
+        {
+            var (parent, dueAt) = delayedBirths[i];
+            if (parent.Collider == null || !targets.ContainsKey(parent.Collider))
+            {
+                delayedBirths.RemoveAt(i);
+                continue;
+            }
+
+            if (now < dueAt)
+                continue;
+
+            delayedBirths.RemoveAt(i);
+            SpawnOffspring(parent, parent.Position);
+        }
+    }
+
+    private void SpawnOffspring(Rabbit rabbit, Vector3 position)
+    {
         for (int child = 0; child < rabbit.OffspringCount; child++)
-            SpawnRabbit(landing);
+            SpawnRabbit(position);
     }
 
     private bool TryLandOnRabbit(Rabbit rabbit, out Vector3 landing)
