@@ -14,6 +14,7 @@ internal sealed class CagePlayerCollision
     private readonly RabbitField rabbitField;
     private readonly Vector3 cageCenter;
     private readonly float cageLimit;
+    private readonly GameObject hitbox;
     private readonly BoxCollider body;
     private readonly List<(Bounds Bounds, bool FromStack)> contacts = new();
     private Collider[] nearby = new Collider[32];
@@ -24,7 +25,8 @@ internal sealed class CagePlayerCollision
         this.rabbitField = rabbitField;
         cageCenter = eyePosition;
         cageLimit = halfSize - HalfWidth;
-        body = new GameObject("Player Hitbox").AddComponent<BoxCollider>();
+        hitbox = new GameObject("Player Hitbox");
+        body = hitbox.AddComponent<BoxCollider>();
         body.isTrigger = true;
         body.center = Vector3.down * 0.2f;
         body.size = new Vector3(HalfWidth * 2f, HalfHeight * 2f, HalfWidth * 2f);
@@ -171,5 +173,9 @@ internal sealed class CagePlayerCollision
         return position;
     }
 
-    public void Destroy() => Object.Destroy(body.gameObject);
+    public void Destroy()
+    {
+        if (hitbox != null)
+            Object.Destroy(hitbox);
+    }
 }
