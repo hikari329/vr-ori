@@ -25,6 +25,7 @@ public sealed class PlayerBallLauncher : MonoBehaviour
 
     private readonly List<Ball> balls = new();
     private RabbitField rabbitField;
+    private GameObject ballPrefab;
     private GameObject screenControls;
     private GameObject gameOverBanner;
     private RectTransform fireButton;
@@ -56,6 +57,7 @@ public sealed class PlayerBallLauncher : MonoBehaviour
     private void Awake()
     {
         rabbitField = GetComponent<RabbitField>();
+        ballPrefab = Resources.Load<GameObject>("PlayerBall");
     }
 
     private void Start()
@@ -237,14 +239,19 @@ public sealed class PlayerBallLauncher : MonoBehaviour
 
     private void LaunchBall(Vector3 direction, float speed)
     {
-        GameObject ball = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        ball.name = "Player Ball";
-        ball.GetComponent<SphereCollider>().enabled = false;
-        PrimitiveVisual.Attach(ball, settings.BallVisualPrefab);
-        foreach (Renderer renderer in ball.GetComponentsInChildren<Renderer>(true))
-            renderer.shadowCastingMode = ShadowCastingMode.Off;
-        ball.transform.localScale = Vector3.one * (2f * settings.BallRadius);
-        ball.transform.position = transform.position + direction * (2f * settings.BallRadius);
+        float diameter = 2f * settings.BallRadius;
+        Vector3 origin = transform.position + direction * diameter;
+        GameObject ball = Instantiate(ballPrefab, origin, Quaternion.identity);
+        ball.transform.localScale = Vector3.one * diameter;
+        if (settings.BallVisualPrefab != null)
+        {
+            ball.GetComponent<MeshRenderer>().enabled = false;
+            GameObject visual = Instantiate(settings.BallVisualPrefab, ball.transform, false);
+            PrimitiveVisual.RemoveColliders(visual);
+            foreach (Renderer renderer in visual.GetComponentsInChildren<Renderer>(true))
+                renderer.shadowCastingMode = ShadowCastingMode.Off;
+        }
+
         balls.Add(new Ball { Object = ball, Direction = direction, Speed = speed, RemainingTime = settings.BallLifetime });
     }
 
