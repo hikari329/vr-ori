@@ -39,6 +39,9 @@ public sealed class RabbitField : MonoBehaviour
 
     public bool HasStarted { get; private set; }
     public int RabbitCount => rabbits.Count;
+    private int LandingEdge => Mathf.Max(0,
+        Mathf.FloorToInt((settings.ArenaHalfSize - settings.RabbitSize * 0.5f) / settings.RabbitSize));
+    private int LandingLayers => Mathf.FloorToInt(settings.CageHeight / settings.RabbitSize);
     public double SurvivalTime => HasStarted
         ? (IsGameOver ? endedAt : Time.timeAsDouble) - startedAt
         : 0.0;
@@ -99,13 +102,33 @@ public sealed class RabbitField : MonoBehaviour
         {
             rabbit.PushOffset = Vector3.MoveTowards(rabbit.PushOffset, Vector3.zero, 0.6f * Time.deltaTime);
             Vector3 intended = ClampRabbitToCage(HopPosition(rabbit) + rabbit.PushOffset, size);
-            rabbit.Position = ResolveRabbitContact(intended, rabbit.Position, size);
-            rabbit.Collider.transform.position = rabbit.Position;
+            if (TryResolveRabbitContact(intended, rabbit.Position, size, out Vector3 resolved))
+            {
+                PlaceRabbit(rabbit, resolved, size);
+                continue;
+            }
 
-            Vector3Int cell = CellAt(rabbit.Position, size);
-            occupiedCells.TryGetValue(cell, out rabbit.NextInCell);
-            occupiedCells[cell] = rabbit;
+            if (FindOverlappingRabbit(rabbit.Landing, size) == null)
+            {
+                PlaceRabbit(rabbit, rabbit.Landing, size);
+                continue;
+            }
+
+            // In a fully crowded frame, the reserved spots provide a non-overlapping layout.
+            occupiedCells.Clear();
+            foreach (Rabbit placed in rabbits)
+                PlaceRabbit(placed, placed.Landing, size);
+            break;
         }
+    }
+
+    private void PlaceRabbit(Rabbit rabbit, Vector3 position, float size)
+    {
+        rabbit.Position = position;
+        rabbit.Collider.transform.position = position;
+        Vector3Int cell = CellAt(position, size);
+        occupiedCells.TryGetValue(cell, out rabbit.NextInCell);
+        occupiedCells[cell] = rabbit;
     }
 
     private Vector3 HopPosition(Rabbit rabbit)
@@ -119,6 +142,7 @@ public sealed class RabbitField : MonoBehaviour
     {
         float limit = Mathf.Max(0f, settings.ArenaHalfSize - size * 0.5f);
         position.x = Mathf.Clamp(position.x, center.x - limit, center.x + limit);
+        position.y = Mathf.Clamp(position.y, center.y + size * 0.5f, center.y + settings.CageHeight - size * 0.5f);
         position.z = Mathf.Clamp(position.z, center.z - limit, center.z + limit);
         return position;
     }
@@ -144,15 +168,16 @@ public sealed class RabbitField : MonoBehaviour
     {
         Rabbit rabbit = targets[target];
         rabbit.Position += displacement;
-        rabbit.PushOffset = Vector3.ProjectOnPlane(rabbit.Position - HopPosition(rabbit), Vector3.up);
+        rabbit.PushOffset = rabbit.Position - HopPosition(rabbit);
         rabbit.Collider.transform.position = rabbit.Position;
     }
 
-    private Vector3 ResolveRabbitContact(Vector3 intended, Vector3 previous, float size)
+    private bool TryResolveRabbitContact(Vector3 intended, Vector3 previous, float size, out Vector3 resolved)
     {
+        resolved = intended;
         Rabbit blocker = FindOverlappingRabbit(intended, size);
         if (blocker == null)
-            return intended;
+            return true;
 
         float limit = Mathf.Max(0f, settings.ArenaHalfSize - size * 0.5f);
         float nearestDistanceSquared = float.PositiveInfinity;
@@ -172,17 +197,23 @@ public sealed class RabbitField : MonoBehaviour
         }
 
         if (!float.IsPositiveInfinity(nearestDistanceSquared))
-            return nearest;
+        {
+            resolved = nearest;
+            return true;
+        }
 
-        // A crowded column can always accept another rabbit above its current occupants.
         do
         {
             intended.y = blocker.Position.y + size;
+            if (intended.y > center.y + settings.CageHeight - size * 0.5f)
+                return false;
+
             blocker = FindOverlappingRabbit(intended, size);
         }
         while (blocker != null);
 
-        return intended;
+        resolved = intended;
+        return true;
     }
 
     private Rabbit FindOverlappingRabbit(Vector3 position, float size, Rabbit ignored = null)
@@ -237,7 +268,7 @@ public sealed class RabbitField : MonoBehaviour
 
     private void CreateCage()
     {
-        const float wallHeight = 2f;
+        float wallHeight = settings.CageHeight;
         const float wallThickness = 0.16f;
         float width = settings.ArenaHalfSize * 2f;
         float wallOffset = (width + wallThickness) * 0.5f;
@@ -247,6 +278,7 @@ public sealed class RabbitField : MonoBehaviour
         cage.transform.position = center;
 
         AddCageCollider(cage, Vector3.down * 0.05f, new Vector3(width, 0.1f, width));
+        AddCageCollider(cage, Vector3.up * (wallHeight + 0.05f), new Vector3(width, 0.1f, width));
         for (int side = -1; side <= 1; side += 2)
         {
             AddCageCollider(cage, wallCenter + Vector3.right * (side * wallOffset),
@@ -316,6 +348,14 @@ public sealed class RabbitField : MonoBehaviour
             }
         }
 
+        for (int i = 0; i <= segments; i++)
+        {
+            float along = Mathf.Lerp(-wallOffset, wallOffset, (float)i / segments);
+            float span = wallOffset * 2f;
+            AddPiece(new Vector3(along, height + 0.0325f, 0f), new Vector3(0.065f, 0.065f, span));
+            AddPiece(new Vector3(0f, height + 0.0325f, along), new Vector3(span, 0.065f, 0.065f));
+        }
+
         var grille = new GameObject("Cage Grille", typeof(MeshFilter), typeof(MeshRenderer));
         grille.transform.SetParent(parent, false);
         cageGrilleMesh = new Mesh
@@ -352,6 +392,10 @@ public sealed class RabbitField : MonoBehaviour
 
     private void SpawnRabbit(Vector3 position)
     {
+        long columnsPerSide = 2L * LandingEdge + 1;
+        if (landingSlots.Count >= columnsPerSide * columnsPerSide * LandingLayers)
+            return;
+
         float rareChance = settings.RareRabbitChance;
         bool isRare = rareChance >= 1f || Random.value < rareChance;
         GameObject prefab = isRare ? settings.RareRabbitVisualPrefab : settings.RabbitVisualPrefab;
@@ -388,7 +432,7 @@ public sealed class RabbitField : MonoBehaviour
         Vector3 towardPlayer = Vector3.ProjectOnPlane(transform.position - takeoff, Vector3.up);
         Vector2 chase = new Vector2(towardPlayer.x, towardPlayer.z).normalized;
         float size = settings.RabbitSize;
-        int edge = Mathf.Max(0, Mathf.FloorToInt((settings.ArenaHalfSize - size * 0.5f) / size));
+        int edge = LandingEdge;
         int startX = Mathf.RoundToInt((takeoff.x - center.x) / size);
         int startZ = Mathf.RoundToInt((takeoff.z - center.z) / size);
         Vector3Int slot = default;
@@ -402,9 +446,7 @@ public sealed class RabbitField : MonoBehaviour
                 break;
         }
 
-        while (!landingSlots.Add(slot))
-            slot.y++;
-
+        slot = ReserveLandingSlot(slot, edge);
         rabbit.LandingSlot = slot;
         rabbit.HopDuration = Mathf.Max(0.1f, settings.RabbitHopInterval * Random.Range(0.8f, 1.2f));
         rabbit.Takeoff = takeoff;
@@ -412,6 +454,28 @@ public sealed class RabbitField : MonoBehaviour
         Vector3 heading = Vector3.ProjectOnPlane(rabbit.Landing - takeoff, Vector3.up);
         if (heading.sqrMagnitude > 0.0001f)
             rabbit.Visual.localRotation = Quaternion.LookRotation(heading) * rabbit.VisualRotation;
+    }
+
+    private Vector3Int ReserveLandingSlot(Vector3Int preferred, int edge)
+    {
+        int layers = LandingLayers;
+        for (int y = 0; y < layers; y++)
+        {
+            var slot = new Vector3Int(preferred.x, y, preferred.z);
+            if (landingSlots.Add(slot))
+                return slot;
+        }
+
+        for (int y = 0; y < layers; y++)
+        for (int x = -edge; x <= edge; x++)
+        for (int z = -edge; z <= edge; z++)
+        {
+            var slot = new Vector3Int(x, y, z);
+            if (landingSlots.Add(slot))
+                return slot;
+        }
+
+        throw new System.InvalidOperationException("No cage landing slot was available.");
     }
 
     private static void Tint(MeshRenderer renderer, Color color)

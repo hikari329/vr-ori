@@ -20,7 +20,8 @@ public sealed class GameplaySettings : ScriptableObject
 
     [Header("Cage")]
     [Min(4f)] public float ArenaHalfSize = 6f;
-    [Tooltip("Optional cage model. Place its origin at the floor centre and match its inner width to twice Arena Half Size. Its colliders are ignored.")]
+    [Min(1f)] public float CageHeight = 10f;
+    [Tooltip("Optional cage model. Use the floor centre as the origin and match Arena Half Size and Cage Height. Its colliders are ignored.")]
     public GameObject CageVisualPrefab;
 
     [Header("Balls")]

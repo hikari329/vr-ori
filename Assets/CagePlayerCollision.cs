@@ -120,10 +120,18 @@ internal sealed class CagePlayerCollision
             direction = direction.sqrMagnitude > 0.0001f ? direction.normalized : forward;
             float width = contact.Bounds.size.x;
             for (int step = 1; step <= 2; step++)
-            for (int side = -2; side <= 2; side++)
+            for (int side = -2; side <= 4; side++)
             {
-                Vector3 displacement = Quaternion.AngleAxis(45f * side, Vector3.up) * direction *
-                    (width * step * 0.5f);
+                Vector3 pushDirection = side switch
+                {
+                    3 => Vector3.up,
+                    4 => Vector3.down,
+                    _ => Quaternion.AngleAxis(45f * side, Vector3.up) * direction
+                };
+                if (side >= 3 && Vector3.Dot(contact.Bounds.center - center, pushDirection) < 0f)
+                    continue;
+
+                Vector3 displacement = pushDirection * (width * step * 0.5f);
                 if (!rabbitField.CanPushRabbit(contact.Collider, displacement))
                     continue;
 
