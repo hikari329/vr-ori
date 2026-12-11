@@ -236,25 +236,25 @@ MonoBehaviour:
   m_Name: Android
   m_EditorClassIdentifier: Unity.XR.OpenXR::UnityEngine.XR.OpenXR.OpenXRSettings
   features:
-  - {fileID: 7856072802206129973}
-  - {fileID: 8621394654793559951}
-  - {fileID: 2404335076488418324}
-  - {fileID: -677712138760142210}
-  - {fileID: 9073756653638116980}
-  - {fileID: 8603934332027690734}
-  - {fileID: 388088577233440838}
-  - {fileID: 8061587195979057576}
-  - {fileID: -2797509919579659436}
-  - {fileID: -6261550588836243992}
-  - {fileID: 6714584450136084734}
   - {fileID: 6759232211229657307}
+  - {fileID: -1727426990243037082}
+  - {fileID: 9073756653638116980}
+  - {fileID: 6714584450136084734}
+  - {fileID: -2797509919579659436}
+  - {fileID: 4016132698272933399}
+  - {fileID: -4445613028405024431}
   - {fileID: 8817866407454942021}
   - {fileID: 5027794635062806541}
-  - {fileID: -7583340242459361826}
-  - {fileID: -4445613028405024431}
-  - {fileID: 4016132698272933399}
+  - {fileID: -677712138760142210}
   - {fileID: -3861764462920343746}
-  - {fileID: -1727426990243037082}
+  - {fileID: -6261550588836243992}
+  - {fileID: 8061587195979057576}
+  - {fileID: 2404335076488418324}
+  - {fileID: 8621394654793559951}
+  - {fileID: 388088577233440838}
+  - {fileID: 8603934332027690734}
+  - {fileID: 7856072802206129973}
+  - {fileID: -7583340242459361826}
   customLoaderName: 
   m_renderMode: 1
   m_latencyOptimization: 0
@@ -267,7 +267,7 @@ MonoBehaviour:
   m_symmetricProjection: 0
   m_optimizeMultiviewRenderRegions: 0
   m_multiviewRenderRegionsOptimizationMode: 0
-  m_hasMigratedMultiviewRenderRegionSetting: 0
+  m_hasMigratedMultiviewRenderRegionSetting: 1
   m_foveatedRenderingApi: 0
   m_useOpenXRPredictedTime: 0
 --- !u!114 &-2797509919579659436
@@ -453,7 +453,7 @@ MonoBehaviour:
   lateLatchingDebug: 0
   optimizeMultiviewRenderRegions: 0
   m_multiviewRenderRegionsOptimizationMode: 0
-  m_hasMigratedMultiviewRenderRegions: 0
+  m_hasMigratedMultiviewRenderRegions: 1
   spacewarpMotionVectorTextureFormat: 0
 --- !u!114 &-399324932047308911
 MonoBehaviour:
