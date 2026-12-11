@@ -22,20 +22,38 @@ public sealed class RabbitField : MonoBehaviour
     private Vector3 center;
     private Transform field;
     private float hopElapsed;
+    private bool firstRabbitRevealed;
+
+    public bool HasStarted { get; private set; }
 
     private void Start()
     {
         center = transform.position - Vector3.up;
         field = new GameObject("Rabbit Field").transform;
         CreateCage();
+        if (!TryGetComponent(out OpeningStory opening) || !opening.isActiveAndEnabled)
+            StartGame();
+    }
 
+    public void StartGame()
+    {
+        RevealFirstRabbit();
+        HasStarted = true;
+    }
+
+    public void RevealFirstRabbit()
+    {
+        if (firstRabbitRevealed)
+            return;
+
+        firstRabbitRevealed = true;
         Vector3 forward = Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
         SpawnRabbit(center + forward * 3f + Vector3.up * (settings.RabbitSize * 0.5f));
     }
 
     private void Update()
     {
-        if (IsGameOver)
+        if (!HasStarted || IsGameOver)
             return;
 
         float duration = Mathf.Max(0.1f, settings.RabbitHopInterval);

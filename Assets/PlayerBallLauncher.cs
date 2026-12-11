@@ -27,6 +27,7 @@ public sealed class PlayerBallLauncher : MonoBehaviour
     private RectTransform fireButton;
     private HoldFireButton holdFireButton;
     private bool questButtonHeld;
+    private bool questFireReady;
     private bool fireRequested;
     private double nextFireTime;
 
@@ -39,11 +40,17 @@ public sealed class PlayerBallLauncher : MonoBehaviour
     {
         if (Application.isEditor || Application.isMobilePlatform ||
             Application.platform == RuntimePlatform.WebGLPlayer)
+        {
             CreateScreenControls();
+            screenControls.SetActive(rabbitField.HasStarted);
+        }
     }
 
     private void LateUpdate()
     {
+        if (!rabbitField.HasStarted)
+            return;
+
         if (rabbitField.IsGameOver)
         {
             if (gameOverBanner == null)
@@ -53,6 +60,8 @@ public sealed class PlayerBallLauncher : MonoBehaviour
 
         InputDevice rightHand = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
         bool pressed = rightHand.TryGetFeatureValue(CommonUsages.primaryButton, out bool held) && held;
+        questFireReady |= !pressed;
+        pressed &= questFireReady;
         fireRequested |= pressed && !questButtonHeld;
         questButtonHeld = pressed;
 

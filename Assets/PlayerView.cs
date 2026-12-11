@@ -72,7 +72,7 @@ public sealed class PlayerView : MonoBehaviour
     {
         Vector2 touchMove = ReadTouchMove(out bool movementTouch);
         UpdateView(movementTouch);
-        if (rabbitField.IsGameOver)
+        if (!rabbitField.HasStarted || rabbitField.IsGameOver)
             return;
 
         Vector2 direction = move.ReadValue<Vector2>();
