@@ -13,12 +13,17 @@ public sealed class RabbitField : MonoBehaviour
         public Vector3 Takeoff;
         public Vector3 Landing;
         public int OffspringCount;
+        public Vector3 Position;
+        public Rabbit NextInCell;
     }
 
     private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
+    private static readonly Vector3[] SideDirections =
+        { Vector3.right, Vector3.left, Vector3.forward, Vector3.back };
     private readonly List<Rabbit> rabbits = new();
     private readonly Dictionary<Collider, Rabbit> targets = new();
     private readonly Dictionary<Vector2Int, int> landingColumns = new();
+    private readonly Dictionary<Vector3Int, Rabbit> occupiedCells = new();
     private Vector3 center;
     private Transform field;
     private float hopElapsed;
@@ -75,12 +80,82 @@ public sealed class RabbitField : MonoBehaviour
 
         float phase = hopElapsed / duration;
         float height = settings.RabbitJumpHeight * 4f * phase * (1f - phase);
+        float size = settings.RabbitSize;
+        occupiedCells.Clear();
         foreach (Rabbit rabbit in rabbits)
         {
-            rabbit.Collider.transform.position =
-                Vector3.Lerp(rabbit.Takeoff, rabbit.Landing, phase) + Vector3.up * height;
+            Vector3 intended = Vector3.Lerp(rabbit.Takeoff, rabbit.Landing, phase) + Vector3.up * height;
+            rabbit.Position = ResolveRabbitContact(intended, rabbit.Position, size);
+            rabbit.Collider.transform.position = rabbit.Position;
+
+            Vector3Int cell = CellAt(rabbit.Position, size);
+            occupiedCells.TryGetValue(cell, out rabbit.NextInCell);
+            occupiedCells[cell] = rabbit;
         }
     }
+
+    private Vector3 ResolveRabbitContact(Vector3 intended, Vector3 previous, float size)
+    {
+        Rabbit blocker = FindOverlappingRabbit(intended, size);
+        if (blocker == null)
+            return intended;
+
+        float limit = Mathf.Max(0f, settings.ArenaHalfSize - size * 0.5f);
+        float nearestDistanceSquared = float.PositiveInfinity;
+        Vector3 nearest = intended;
+        foreach (Vector3 side in SideDirections)
+        {
+            float distance = size + Vector3.Dot(blocker.Position - intended, side);
+            Vector3 candidate = intended + side * distance;
+            float distanceSquared = (candidate - previous).sqrMagnitude;
+            if (distanceSquared >= nearestDistanceSquared ||
+                Mathf.Abs(candidate.x - center.x) > limit || Mathf.Abs(candidate.z - center.z) > limit ||
+                FindOverlappingRabbit(candidate, size) != null)
+                continue;
+
+            nearest = candidate;
+            nearestDistanceSquared = distanceSquared;
+        }
+
+        if (!float.IsPositiveInfinity(nearestDistanceSquared))
+            return nearest;
+
+        // A crowded column can always accept another rabbit above its current occupants.
+        do
+        {
+            intended.y = blocker.Position.y + size;
+            blocker = FindOverlappingRabbit(intended, size);
+        }
+        while (blocker != null);
+
+        return intended;
+    }
+
+    private Rabbit FindOverlappingRabbit(Vector3 position, float size)
+    {
+        Vector3Int cell = CellAt(position, size);
+        const float contactTolerance = 0.0001f;
+        float overlapLimit = size - contactTolerance;
+        for (int x = -1; x <= 1; x++)
+        for (int y = -1; y <= 1; y++)
+        for (int z = -1; z <= 1; z++)
+        {
+            occupiedCells.TryGetValue(cell + new Vector3Int(x, y, z), out Rabbit rabbit);
+            for (; rabbit != null; rabbit = rabbit.NextInCell)
+            {
+                Vector3 difference = position - rabbit.Position;
+                if (Mathf.Abs(difference.x) < overlapLimit &&
+                    Mathf.Abs(difference.y) < overlapLimit &&
+                    Mathf.Abs(difference.z) < overlapLimit)
+                    return rabbit;
+            }
+        }
+
+        return null;
+    }
+
+    private Vector3Int CellAt(Vector3 position, float size) =>
+        Vector3Int.FloorToInt((position - center) / size);
 
     public enum EndReason
     {
@@ -161,7 +236,7 @@ public sealed class RabbitField : MonoBehaviour
             Tint(model.transform.Find("Visual").GetComponent<MeshRenderer>(), color);
         }
 
-        var rabbit = new Rabbit { Collider = collider, OffspringCount = isRare ? 3 : 1 };
+        var rabbit = new Rabbit { Collider = collider, Position = position, OffspringCount = isRare ? 3 : 1 };
         model.transform.position = position;
         BeginHop(rabbit, position);
         rabbits.Add(rabbit);
