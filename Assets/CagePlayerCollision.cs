@@ -9,6 +9,8 @@ internal sealed class CagePlayerCollision
     private const float HalfHeight = 0.8f;
     private const float Clearance = 0.001f;
     private const float EscapeStep = 0.15f;
+    private const int EscapeSearchRadius = 8;
+    private const int EscapeSearchWidth = EscapeSearchRadius * 2 + 1;
     private const float OverheadPushSpeed = 4f;
     private const float CrushDelay = 0.4f;
 
@@ -18,6 +20,8 @@ internal sealed class CagePlayerCollision
     private readonly GameObject hitbox;
     private readonly BoxCollider body;
     private readonly List<(Collider Collider, Bounds Bounds, bool FromStack)> contacts = new();
+    private readonly bool[,] escapeVisited = new bool[EscapeSearchWidth, EscapeSearchWidth];
+    private readonly Queue<Vector2Int> escapeFrontier = new();
     private Collider[] nearby = new Collider[32];
     private float trappedTime;
 
@@ -56,11 +60,18 @@ internal sealed class CagePlayerCollision
             position = pushed;
         }
 
-        // Short steps and separate axes keep movement from crossing rabbits or sticking to their sides.
+        // Try the intended motion first, then slide along an axis if it is blocked.
         int steps = Mathf.Max(1, Mathf.CeilToInt(movement.magnitude / EscapeStep));
         Vector3 step = movement / steps;
         for (int i = 0; i < steps; i++)
         {
+            Vector3 next = TryMove(position, step);
+            if (next != position)
+            {
+                position = next;
+                continue;
+            }
+
             position = TryMove(position, new Vector3(step.x, 0f, 0f));
             position = TryMove(position, new Vector3(0f, 0f, step.z));
         }
@@ -72,7 +83,7 @@ internal sealed class CagePlayerCollision
             : 0f;
         if (trappedTime >= CrushDelay)
         {
-            if (TryPushForSpace(position, forward))
+            if (HasEscapeRoute(position, remaining.Amount) || TryPushForSpace(position, forward))
                 trappedTime = 0f;
             else
                 rabbitField.EndGameByCrushing();
@@ -85,7 +96,7 @@ internal sealed class CagePlayerCollision
     private void CollectContacts(Vector3 position, float travel)
     {
         contacts.Clear();
-        float reach = HalfWidth + travel + 8f * EscapeStep;
+        float reach = HalfWidth + travel + (EscapeSearchRadius + 4) * EscapeStep;
         Vector3 extents = new Vector3(reach, HalfHeight, reach);
         Physics.SyncTransforms();
         int count = Physics.OverlapBoxNonAlloc(position + body.center, extents, nearby,
@@ -139,7 +150,7 @@ internal sealed class CagePlayerCollision
                 pushed.center += displacement;
                 contacts[i] = (contact.Collider, pushed, contact.FromStack);
                 float pressure = MeasurePressure(position).Amount;
-                if (pressure <= Clearance || !IsBlockedOnThreeSides(position, pressure, forward))
+                if (pressure <= Clearance || HasEscapeRoute(position, pressure))
                 {
                     rabbitField.PushRabbit(contact.Collider, displacement);
                     return true;
@@ -155,9 +166,57 @@ internal sealed class CagePlayerCollision
     private Vector3 TryMove(Vector3 position, Vector3 step)
     {
         Vector3 next = ClampToCage(position + step);
-        return MeasurePressure(next).Amount <= MeasurePressure(position).Amount + Clearance
+        return CanTraverse(position, next, MeasurePressure(position).Amount + Clearance, out _)
             ? next
             : position;
+    }
+
+    private bool CanTraverse(Vector3 from, Vector3 to, float pressureLimit, out float destinationPressure)
+    {
+        destinationPressure = MeasurePressure(to).Amount;
+        return destinationPressure <= pressureLimit &&
+            MeasurePressure(Vector3.Lerp(from, to, 0.5f)).Amount <= pressureLimit;
+    }
+
+    private bool HasEscapeRoute(Vector3 origin, float startingPressure)
+    {
+        Array.Clear(escapeVisited, 0, escapeVisited.Length);
+        escapeFrontier.Clear();
+        var start = new Vector2Int(EscapeSearchRadius, EscapeSearchRadius);
+        escapeVisited[start.x, start.y] = true;
+        escapeFrontier.Enqueue(start);
+
+        Vector3 PositionAt(Vector2Int index) =>
+            origin + new Vector3(index.x - start.x, 0f, index.y - start.y) * EscapeStep;
+
+        while (escapeFrontier.Count > 0)
+        {
+            Vector2Int current = escapeFrontier.Dequeue();
+            Vector3 from = PositionAt(current);
+            float pressureLimit = Mathf.Min(startingPressure, MeasurePressure(from).Amount) + Clearance;
+            for (int x = -1; x <= 1; x++)
+            for (int z = -1; z <= 1; z++)
+            {
+                var next = new Vector2Int(current.x + x, current.y + z);
+                if (next.x < 0 || next.x >= EscapeSearchWidth || next.y < 0 || next.y >= EscapeSearchWidth ||
+                    escapeVisited[next.x, next.y])
+                    continue;
+
+                Vector3 to = PositionAt(next);
+                if (to != ClampToCage(to) || !CanTraverse(from, to, pressureLimit, out float pressure))
+                    continue;
+
+                // Reaching the edge means the player can keep moving out of the immediate squeeze.
+                if (pressure <= Clearance || next.x == 0 || next.x == EscapeSearchWidth - 1 ||
+                    next.y == 0 || next.y == EscapeSearchWidth - 1)
+                    return true;
+
+                escapeVisited[next.x, next.y] = true;
+                escapeFrontier.Enqueue(next);
+            }
+        }
+
+        return false;
     }
 
     private Vector3 SlideFromOverhead(Vector3 position, float pressure, Vector3 preferred, float deltaTime)
