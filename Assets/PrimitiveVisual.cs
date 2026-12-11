@@ -2,7 +2,7 @@ using UnityEngine;
 
 internal static class PrimitiveVisual
 {
-    public static Mesh Attach(GameObject root, GameObject prefab)
+    public static void Attach(GameObject root, GameObject prefab)
     {
         MeshFilter originalFilter = root.GetComponent<MeshFilter>();
         MeshRenderer originalRenderer = root.GetComponent<MeshRenderer>();
@@ -19,16 +19,20 @@ internal static class PrimitiveVisual
         {
             GameObject visual = Object.Instantiate(prefab, root.transform, false);
             visual.name = "Visual";
-            foreach (Collider collider in visual.GetComponentsInChildren<Collider>(true))
-            {
-                collider.enabled = false;
-                Object.Destroy(collider);
-            }
+            RemoveColliders(visual);
         }
 
         originalRenderer.enabled = false;
         Object.Destroy(originalRenderer);
         Object.Destroy(originalFilter);
-        return originalMesh;
+    }
+
+    public static void RemoveColliders(GameObject visual)
+    {
+        foreach (Collider collider in visual.GetComponentsInChildren<Collider>(true))
+        {
+            collider.enabled = false;
+            Object.Destroy(collider);
+        }
     }
 }

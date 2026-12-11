@@ -1,0 +1,255 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+internal sealed class CagePlayerCollision
+{
+    private const float HalfWidth = 0.3f;
+    private const float HalfHeight = 0.8f;
+    private const float Clearance = 0.001f;
+    private const float EscapeStep = 0.15f;
+    private const float OverheadPushSpeed = 4f;
+    private const float CrushDelay = 0.4f;
+
+    private readonly RabbitField rabbitField;
+    private readonly Vector3 cageCenter;
+    private readonly float cageLimit;
+    private readonly GameObject hitbox;
+    private readonly BoxCollider body;
+    private readonly List<(Collider Collider, Bounds Bounds, bool FromStack)> contacts = new();
+    private Collider[] nearby = new Collider[32];
+    private float trappedTime;
+
+    public CagePlayerCollision(RabbitField rabbitField, Vector3 eyePosition, float halfSize)
+    {
+        this.rabbitField = rabbitField;
+        cageCenter = eyePosition;
+        cageLimit = halfSize - HalfWidth;
+        hitbox = new GameObject("Player Hitbox");
+        body = hitbox.AddComponent<BoxCollider>();
+        body.isTrigger = true;
+        body.center = Vector3.down * 0.2f;
+        body.size = new Vector3(HalfWidth * 2f, HalfHeight * 2f, HalfWidth * 2f);
+        body.transform.position = eyePosition;
+    }
+
+    public Vector3 Move(Vector3 position, Vector3 movement, Vector3 forward, float deltaTime)
+    {
+        CollectContacts(position, movement.magnitude);
+        for (int i = 0; i < 4; i++)
+        {
+            var pressure = MeasurePressure(position);
+            if (pressure.Amount <= Clearance)
+                break;
+
+            if (pressure.OverheadContact)
+            {
+                position = SlideFromOverhead(position, pressure.Amount, pressure.Push.normalized, deltaTime);
+                break;
+            }
+
+            Vector3 pushed = ClampToCage(position + Vector3.ClampMagnitude(pressure.Push, EscapeStep));
+            if (MeasurePressure(pushed).Amount >= pressure.Amount - Clearance)
+                break;
+
+            position = pushed;
+        }
+
+        // Short steps and separate axes keep movement from crossing rabbits or sticking to their sides.
+        int steps = Mathf.Max(1, Mathf.CeilToInt(movement.magnitude / EscapeStep));
+        Vector3 step = movement / steps;
+        for (int i = 0; i < steps; i++)
+        {
+            position = TryMove(position, new Vector3(step.x, 0f, 0f));
+            position = TryMove(position, new Vector3(0f, 0f, step.z));
+        }
+
+        var remaining = MeasurePressure(position);
+        trappedTime = remaining.StackContact && remaining.Amount > Clearance &&
+            IsBlockedOnThreeSides(position, remaining.Amount, forward)
+            ? trappedTime + deltaTime
+            : 0f;
+        if (trappedTime >= CrushDelay)
+        {
+            if (TryPushForSpace(position, forward))
+                trappedTime = 0f;
+            else
+                rabbitField.EndGameByCrushing();
+        }
+
+        body.transform.position = position;
+        return position;
+    }
+
+    private void CollectContacts(Vector3 position, float travel)
+    {
+        contacts.Clear();
+        float reach = HalfWidth + travel + 8f * EscapeStep;
+        Vector3 extents = new Vector3(reach, HalfHeight, reach);
+        Physics.SyncTransforms();
+        int count = Physics.OverlapBoxNonAlloc(position + body.center, extents, nearby,
+            Quaternion.identity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
+        while (count == nearby.Length)
+        {
+            Array.Resize(ref nearby, nearby.Length * 2);
+            count = Physics.OverlapBoxNonAlloc(position + body.center, extents, nearby,
+                Quaternion.identity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            if (rabbitField.IsTarget(nearby[i]))
+                contacts.Add((nearby[i], nearby[i].bounds, rabbitField.TookOffFromStack(nearby[i])));
+            nearby[i] = null;
+        }
+    }
+
+    private bool TryPushForSpace(Vector3 position, Vector3 forward)
+    {
+        Vector3 center = position + body.center;
+        var reach = new Bounds(center, new Vector3(body.size.x + EscapeStep * 2f, body.size.y,
+            body.size.z + EscapeStep * 2f));
+        for (int i = 0; i < contacts.Count; i++)
+        {
+            var contact = contacts[i];
+            if (!reach.Intersects(contact.Bounds))
+                continue;
+
+            Vector3 direction = Vector3.ProjectOnPlane(contact.Bounds.center - center, Vector3.up);
+            direction = direction.sqrMagnitude > 0.0001f ? direction.normalized : forward;
+            float width = contact.Bounds.size.x;
+            for (int step = 1; step <= 2; step++)
+            for (int side = -2; side <= 4; side++)
+            {
+                Vector3 pushDirection = side switch
+                {
+                    3 => Vector3.up,
+                    4 => Vector3.down,
+                    _ => Quaternion.AngleAxis(45f * side, Vector3.up) * direction
+                };
+                if (side >= 3 && Vector3.Dot(contact.Bounds.center - center, pushDirection) < 0f)
+                    continue;
+
+                Vector3 displacement = pushDirection * (width * step * 0.5f);
+                if (!rabbitField.CanPushRabbit(contact.Collider, displacement))
+                    continue;
+
+                Bounds pushed = contact.Bounds;
+                pushed.center += displacement;
+                contacts[i] = (contact.Collider, pushed, contact.FromStack);
+                float pressure = MeasurePressure(position).Amount;
+                if (pressure <= Clearance || !IsBlockedOnThreeSides(position, pressure, forward))
+                {
+                    rabbitField.PushRabbit(contact.Collider, displacement);
+                    return true;
+                }
+
+                contacts[i] = contact;
+            }
+        }
+
+        return false;
+    }
+
+    private Vector3 TryMove(Vector3 position, Vector3 step)
+    {
+        Vector3 next = ClampToCage(position + step);
+        return MeasurePressure(next).Amount <= MeasurePressure(position).Amount + Clearance
+            ? next
+            : position;
+    }
+
+    private Vector3 SlideFromOverhead(Vector3 position, float pressure, Vector3 preferred, float deltaTime)
+    {
+        float distance = Mathf.Min(EscapeStep, OverheadPushSpeed * deltaTime);
+        for (int side = 0; side < 8; side++)
+        {
+            Vector3 direction = Quaternion.AngleAxis(45f * side, Vector3.up) * preferred;
+            if (CanEscape(position, pressure, direction))
+                return TryMove(position, direction * distance);
+        }
+
+        return position;
+    }
+
+    private bool IsBlockedOnThreeSides(Vector3 position, float pressure, Vector3 forward)
+    {
+        int blocked = 0;
+        Vector3 direction = forward;
+        for (int side = 0; side < 4; side++)
+        {
+            if (!CanEscape(position, pressure, direction) && ++blocked == 3)
+                return true;
+
+            direction = Vector3.Cross(Vector3.up, direction);
+        }
+
+        return false;
+    }
+
+    private bool CanEscape(Vector3 position, float pressure, Vector3 direction)
+    {
+        Vector3 step = direction * EscapeStep;
+        // A level first step can still lead around the side of a rabbit.
+        for (int i = 0; i < 4; i++)
+        {
+            position = ClampToCage(position + step);
+            float nextPressure = MeasurePressure(position).Amount;
+            if (nextPressure > pressure + Clearance)
+                return false;
+            if (nextPressure < pressure - Clearance)
+                return true;
+        }
+
+        return false;
+    }
+
+    private (float Amount, Vector3 Push, bool StackContact, bool OverheadContact) MeasurePressure(Vector3 position)
+    {
+        float total = 0f;
+        float strongest = 0f;
+        Vector3 push = Vector3.zero;
+        bool stackContact = false;
+        bool overheadContact = false;
+        Vector3 center = position + body.center;
+        foreach (var (_, rabbit, fromStack) in contacts)
+        {
+            Vector3 difference = center - rabbit.center;
+            if (Mathf.Abs(difference.y) >= HalfHeight + rabbit.extents.y)
+                continue;
+
+            float overlapX = HalfWidth + rabbit.extents.x - Mathf.Abs(difference.x);
+            float overlapZ = HalfWidth + rabbit.extents.z - Mathf.Abs(difference.z);
+            float overlap = Mathf.Min(overlapX, overlapZ);
+            if (overlap <= 0f)
+                continue;
+
+            stackContact |= fromStack;
+            overheadContact |= rabbit.min.y >= center.y;
+            total += overlap * overlap;
+            if (overlap > strongest)
+            {
+                strongest = overlap;
+                push = overlapX < overlapZ
+                    ? Vector3.right * (Mathf.Sign(difference.x) * (overlap + Clearance))
+                    : Vector3.forward * (Mathf.Sign(difference.z) * (overlap + Clearance));
+            }
+        }
+
+        return (total, push, stackContact, overheadContact);
+    }
+
+    private Vector3 ClampToCage(Vector3 position)
+    {
+        position.x = Mathf.Clamp(position.x, cageCenter.x - cageLimit, cageCenter.x + cageLimit);
+        position.z = Mathf.Clamp(position.z, cageCenter.z - cageLimit, cageCenter.z + cageLimit);
+        return position;
+    }
+
+    public void Destroy()
+    {
+        if (hitbox != null)
+            Object.Destroy(hitbox);
+    }
+}

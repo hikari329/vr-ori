@@ -3,6 +3,9 @@ mergeInto(LibraryManager.library, {
         sample: null,
         active: false,
         permission: null,
+        preventContextMenu: function (event) {
+            event.preventDefault();
+        },
         readOrientation: function (event) {
             if ([event.alpha, event.beta, event.gamma].every(Number.isFinite)) {
                 MobileBrowser.sample = [event.alpha, event.beta, event.gamma];
@@ -24,8 +27,14 @@ mergeInto(LibraryManager.library, {
         }
     },
 
+    MobileBrowser_UsesTouch: function () {
+        return window.matchMedia("(pointer: coarse)").matches ||
+            (navigator.maxTouchPoints > 0 && !window.matchMedia("(pointer: fine)").matches) ? 1 : 0;
+    },
+
     MobileBrowser_Start__deps: ["$MobileBrowser"],
     MobileBrowser_Start: function () {
+        Module.canvas.addEventListener("contextmenu", MobileBrowser.preventContextMenu);
         if (!(navigator.maxTouchPoints > 0) && !window.matchMedia("(pointer: coarse)").matches) return;
         MobileBrowser.active = true;
 
@@ -74,6 +83,7 @@ mergeInto(LibraryManager.library, {
 
     MobileBrowser_Stop__deps: ["$MobileBrowser"],
     MobileBrowser_Stop: function () {
+        Module.canvas.removeEventListener("contextmenu", MobileBrowser.preventContextMenu);
         MobileBrowser.active = false;
         window.removeEventListener("deviceorientation", MobileBrowser.readOrientation);
         window.removeEventListener("touchend", MobileBrowser.requestOrientation, true);

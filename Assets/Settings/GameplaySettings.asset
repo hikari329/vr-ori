@@ -12,19 +12,28 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0c5cbb196931438ca2d3a4a8725f6ce1, type: 3}
   m_Name: GameplaySettings
   m_EditorClassIdentifier: 
-  CylinderVisualPrefab: {fileID: 0}
-  SpawnOnOrbit: 1
-  MinimumStartDistance: 105
-  ShellSpacing: 2
-  ApproachSpeed: 25
-  OrbitDegreesPerSecond: 90
-  SpawnInterval: 5
-  InclinedOrbitDegrees: 45
+  RabbitVisualPrefab: {fileID: 7782169277791982172, guid: 5c1754107cf745b489bf33decf4ac376, type: 3}
+  RareRabbitVisualPrefab: {fileID: 2605857854938861596, guid: bc9e4afa4857a8e499046948827fc4a1, type: 3}
+  RareRabbitChance: 0.02
+  RabbitSize: 0.65
+  RabbitHopInterval: 2
+  RabbitJumpHeight: 1.2
+  RabbitHopDistance: 2.6
+  MoveSpeed: 4
+  ArenaHalfSize: 6
+  CageHeight: 10
+  CageVisualPrefab: {fileID: 0}
   BallVisualPrefab: {fileID: 0}
   BallRadius: 0.06
   BallSpeed: 35
   BallLifetime: 4
   FireInterval: 0.2
+  RabbitsPerFirepowerTier: 16
+  MaxFirepowerTier: 4
+  BallSpeedBonusPerTier: 0.25
+  FireRateBonusPerTier: 0.25
+  ExtraBallsPerTier: 2
+  SpreadAnglePerTier: 3
   PointerSensitivity: 0.15
   StickDegreesPerSecond: 120
   PitchLimit: 89

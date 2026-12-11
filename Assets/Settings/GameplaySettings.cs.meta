@@ -1,2 +1,14 @@
 fileFormatVersion: 2
 guid: 0c5cbb196931438ca2d3a4a8725f6ce1
+MonoImporter:
+  externalObjects: {}
+  serializedVersion: 2
+  defaultReferences:
+  - RabbitVisualPrefab: {fileID: 7782169277791982172, guid: 5c1754107cf745b489bf33decf4ac376, type: 3}
+  - RareRabbitVisualPrefab: {fileID: 7782169277791982172, guid: 5c1754107cf745b489bf33decf4ac376, type: 3}
+  - BallVisualPrefab: {instanceID: 0}
+  executionOrder: 0
+  icon: {instanceID: 0}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

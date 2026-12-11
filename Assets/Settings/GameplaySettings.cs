@@ -2,21 +2,27 @@ using UnityEngine;
 
 public sealed class GameplaySettings : ScriptableObject
 {
-    [Header("Cylinders")]
+    [Header("Rabbits")]
     [Tooltip("Optional appearance prefab. Its colliders are ignored.")]
-    public GameObject CylinderVisualPrefab;
-    [Tooltip("Spawn cylinders directly on their assigned orbit.")]
-    public bool SpawnOnOrbit = true;
-    [Min(100.01f), Tooltip("Minimum launch distance in metres when Spawn On Orbit is off.")]
-    public float MinimumStartDistance = 105f;
-    [Min(0.01f), Tooltip("Radius increase per shell in metres.")]
-    public float ShellSpacing = 2f;
-    [Min(0.01f), Tooltip("Approach speed in metres per second.")]
-    public float ApproachSpeed = 25f;
-    [Min(0f)] public float OrbitDegreesPerSecond = 90f;
-    [Min(0.01f), Tooltip("Seconds between cylinder launches.")]
-    public float SpawnInterval = 20f;
-    [Range(0f, 90f)] public float InclinedOrbitDegrees = 45f;
+    public GameObject RabbitVisualPrefab;
+    [Tooltip("Optional appearance prefab for rare rabbits. Its colliders are ignored.")]
+    public GameObject RareRabbitVisualPrefab;
+    [Range(0f, 1f), Tooltip("Chance for a new rabbit to be rare and produce three offspring per landing.")]
+    public float RareRabbitChance = 0.02f;
+    [Min(0.1f)] public float RabbitSize = 0.65f;
+    [Min(0.1f), Tooltip("Average seconds per jump. Rabbits reproduce when they land.")]
+    public float RabbitHopInterval = 2f;
+    [Min(0f)] public float RabbitJumpHeight = 1.2f;
+    [Min(0f)] public float RabbitHopDistance = 2.6f;
+
+    [Header("Movement")]
+    [Min(0.1f)] public float MoveSpeed = 4f;
+
+    [Header("Cage")]
+    [Min(4f)] public float ArenaHalfSize = 6f;
+    [Min(1f)] public float CageHeight = 10f;
+    [Tooltip("Optional cage model. Use the floor centre as the origin and match Arena Half Size and Cage Height. Its colliders are ignored.")]
+    public GameObject CageVisualPrefab;
 
     [Header("Balls")]
     [Tooltip("Optional appearance prefab. Its colliders are ignored.")]
@@ -28,6 +34,18 @@ public sealed class GameplaySettings : ScriptableObject
     public float BallLifetime = 4f;
     [Min(0.01f), Tooltip("Seconds between shots while holding FIRE.")]
     public float FireInterval = 0.2f;
+
+    [Header("Firepower Scaling")]
+    [Min(1), Tooltip("One firepower tier per this many live rabbits.")]
+    public int RabbitsPerFirepowerTier = 16;
+    [Min(0)] public int MaxFirepowerTier = 4;
+    [Min(0f), Tooltip("Fraction of base ball speed added per tier.")]
+    public float BallSpeedBonusPerTier = 0.25f;
+    [Min(0f), Tooltip("Fraction of base shots per second added per tier.")]
+    public float FireRateBonusPerTier = 0.25f;
+    [Min(0)] public int ExtraBallsPerTier = 2;
+    [Min(0f), Tooltip("Degrees added to the spread cone half-angle per tier.")]
+    public float SpreadAnglePerTier = 3f;
 
     [Header("View")]
     [Min(0f)] public float PointerSensitivity = 0.15f;
