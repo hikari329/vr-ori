@@ -17,7 +17,7 @@ public sealed class GameplaySettings : ScriptableObject
 
     [Header("Movement")]
     [Min(0.1f)] public float MoveSpeed = 4f;
-    [Min(4f)] public float ArenaHalfSize = 12f;
+    [Min(4f)] public float ArenaHalfSize = 6f;
 
     [Header("Balls")]
     [Tooltip("Optional appearance prefab. Its colliders are ignored.")]

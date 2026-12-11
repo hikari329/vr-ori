@@ -5,6 +5,8 @@ using UnityEngine.InputSystem.UI;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
 using UnityEngine.XR;
+using Keyboard = UnityEngine.InputSystem.Keyboard;
+using Mouse = UnityEngine.InputSystem.Mouse;
 
 [DisallowMultipleComponent]
 [RequireComponent(typeof(RabbitField))]
@@ -28,8 +30,27 @@ public sealed class PlayerBallLauncher : MonoBehaviour
     private HoldFireButton holdFireButton;
     private bool questButtonHeld;
     private bool questFireReady;
+    private bool desktopCursorCaptured;
+    private bool desktopControlsActive;
     private bool fireRequested;
     private double nextFireTime;
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+    [System.Runtime.InteropServices.DllImport("__Internal")]
+    private static extern int MobileBrowser_UsesTouch();
+#endif
+
+    private static bool UsesDesktopMouse
+    {
+        get
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            return MobileBrowser_UsesTouch() == 0;
+#else
+            return !Application.isMobilePlatform;
+#endif
+        }
+    }
 
     private void Awake()
     {
@@ -53,6 +74,7 @@ public sealed class PlayerBallLauncher : MonoBehaviour
 
         if (rabbitField.IsGameOver)
         {
+            ReleaseDesktopCursor();
             if (gameOverBanner == null)
                 ShowGameOver();
             return;
@@ -65,9 +87,11 @@ public sealed class PlayerBallLauncher : MonoBehaviour
         fireRequested |= pressed && !questButtonHeld;
         questButtonHeld = pressed;
 
+        bool desktopControls = UsesDesktopMouse && !XRSettings.isDeviceActive && !rightHand.isValid;
+        bool mouseHeld = ReadDesktopFire(desktopControls);
         if (screenControls != null)
         {
-            screenControls.SetActive(Application.isEditor || (!XRSettings.isDeviceActive && !rightHand.isValid));
+            screenControls.SetActive(!desktopControls && !XRSettings.isDeviceActive && !rightHand.isValid);
             Rect safeArea = Screen.safeArea;
             if (safeArea.width <= 0f || safeArea.height <= 0f)
                 safeArea = new Rect(0f, 0f, Screen.width, Screen.height);
@@ -92,13 +116,54 @@ public sealed class PlayerBallLauncher : MonoBehaviour
         }
 
         double now = Time.timeAsDouble;
-        bool fireHeld = questButtonHeld || (holdFireButton != null && holdFireButton.IsHeld);
+        bool fireHeld = mouseHeld || questButtonHeld || (holdFireButton != null && holdFireButton.IsHeld);
         if (fireRequested || (fireHeld && now >= nextFireTime))
         {
             fireRequested = false;
             LaunchBall();
             nextFireTime = now + settings.FireInterval;
         }
+    }
+
+    private bool ReadDesktopFire(bool desktopControls)
+    {
+        var mouse = Mouse.current;
+        if (!desktopControls || !Application.isFocused || mouse == null)
+        {
+            ReleaseDesktopCursor();
+            return false;
+        }
+
+        bool rightPressed = mouse.rightButton.wasPressedThisFrame;
+        if (Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+        {
+            ReleaseDesktopCursor();
+            desktopControlsActive = true;
+            return false;
+        }
+
+        if (!desktopControlsActive ||
+            (Cursor.lockState != CursorLockMode.Locked && (rightPressed || mouse.leftButton.wasPressedThisFrame)))
+        {
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+            desktopCursorCaptured = true;
+        }
+
+        desktopControlsActive = true;
+        fireRequested |= rightPressed;
+        return desktopCursorCaptured && mouse.rightButton.isPressed;
+    }
+
+    private void ReleaseDesktopCursor()
+    {
+        desktopControlsActive = false;
+        if (!desktopCursorCaptured)
+            return;
+
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+        desktopCursorCaptured = false;
     }
 
     private void ShowGameOver()
@@ -262,6 +327,7 @@ public sealed class PlayerBallLauncher : MonoBehaviour
 
     private void OnDisable()
     {
+        ReleaseDesktopCursor();
         if (screenControls != null)
             screenControls.SetActive(false);
 
@@ -273,6 +339,7 @@ public sealed class PlayerBallLauncher : MonoBehaviour
         if (hasFocus)
             return;
 
+        ReleaseDesktopCursor();
         if (holdFireButton != null)
             holdFireButton.CancelHold();
         fireRequested = false;
