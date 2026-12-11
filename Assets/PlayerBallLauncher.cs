@@ -334,7 +334,7 @@ public sealed class PlayerBallLauncher : MonoBehaviour
         foreach (Collider overlap in Physics.OverlapSphere(
                      origin, settings.BallRadius, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide))
         {
-            if (rabbitField.IsTarget(overlap))
+            if (rabbitField.IsBallTarget(overlap))
                 return overlap;
         }
 
@@ -343,7 +343,7 @@ public sealed class PlayerBallLauncher : MonoBehaviour
         foreach (RaycastHit hit in Physics.SphereCastAll(
                      origin, settings.BallRadius, direction, distance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide))
         {
-            if (hit.distance < nearestDistance && rabbitField.IsTarget(hit.collider))
+            if (hit.distance < nearestDistance && rabbitField.IsBallTarget(hit.collider))
             {
                 nearestDistance = hit.distance;
                 nearestRabbit = hit.collider;

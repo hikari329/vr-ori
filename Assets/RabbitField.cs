@@ -10,6 +10,7 @@ public sealed class RabbitField : MonoBehaviour
     private sealed class Rabbit
     {
         public BoxCollider Collider;
+        public Collider BallHitbox;
         public Vector3 Takeoff;
         public Vector3 Landing;
         public int OffspringCount;
@@ -29,6 +30,7 @@ public sealed class RabbitField : MonoBehaviour
     private readonly List<Rabbit> rabbits = new();
     private readonly List<(Rabbit Parent, double DueAt)> delayedBirths = new();
     private readonly Dictionary<Collider, Rabbit> targets = new();
+    private readonly Dictionary<Collider, Rabbit> ballTargets = new();
     private readonly HashSet<Vector3Int> landingSlots = new();
     private readonly Dictionary<Vector3Int, Rabbit> occupiedCells = new();
     private Vector3 center;
@@ -455,21 +457,37 @@ public sealed class RabbitField : MonoBehaviour
     }
 
     public bool IsTarget(Collider target) => targets.ContainsKey(target);
+    public bool IsBallTarget(Collider target) => ballTargets.ContainsKey(target);
 
-    public bool TookOffFromStack(Collider target) =>
-        targets.TryGetValue(target, out Rabbit rabbit) &&
-        rabbit.Takeoff.y > center.y + settings.RabbitSize;
+    public bool IsPartOfStack(Collider target)
+    {
+        if (!targets.TryGetValue(target, out Rabbit rabbit))
+            return false;
+
+        float size = settings.RabbitSize;
+        if (rabbit.Takeoff.y > center.y + size)
+            return true;
+
+        const float contactProbe = 0.005f;
+        if (rabbit.Position.y < center.y + 1.5f * size - contactProbe)
+            return false;
+
+        Rabbit support = FindOverlappingRabbit(rabbit.Position - Vector3.up * contactProbe, size, rabbit);
+        return support != null && support.Position.y < rabbit.Position.y;
+    }
 
     public void RemoveRabbit(Collider target)
     {
-        if (!targets.TryGetValue(target, out Rabbit rabbit))
+        if (!ballTargets.TryGetValue(target, out Rabbit rabbit))
             return;
 
-        targets.Remove(target);
+        ballTargets.Remove(target);
+        targets.Remove(rabbit.Collider);
         rabbits.Remove(rabbit);
         landingSlots.Remove(rabbit.LandingSlot);
-        target.enabled = false;
-        Destroy(target.gameObject);
+        rabbit.BallHitbox.enabled = false;
+        rabbit.Collider.enabled = false;
+        Destroy(rabbit.Collider.gameObject);
         if (rabbits.Count == 0)
             EndGame(EndReason.NoRabbits);
     }
@@ -500,6 +518,7 @@ public sealed class RabbitField : MonoBehaviour
         var rabbit = new Rabbit
         {
             Collider = collider,
+            BallHitbox = prefab == null ? collider : CreateBallHitbox(visual, collider),
             Position = position,
             OffspringCount = isRare ? 3 : 1,
             Visual = visual,
@@ -509,6 +528,45 @@ public sealed class RabbitField : MonoBehaviour
         BeginHop(rabbit, position);
         rabbits.Add(rabbit);
         targets.Add(collider, rabbit);
+        ballTargets.Add(rabbit.BallHitbox, rabbit);
+    }
+
+    private static Collider CreateBallHitbox(Transform visual, Collider fallback)
+    {
+        Bounds bounds = default;
+        bool hasBounds = false;
+        foreach (Renderer renderer in visual.GetComponentsInChildren<Renderer>())
+        {
+            if (!renderer.enabled || !(renderer is MeshRenderer || renderer is SkinnedMeshRenderer))
+                continue;
+
+            Bounds local = renderer.localBounds;
+            Matrix4x4 toVisual = visual.worldToLocalMatrix * renderer.localToWorldMatrix;
+            for (int x = -1; x <= 1; x += 2)
+            for (int y = -1; y <= 1; y += 2)
+            for (int z = -1; z <= 1; z += 2)
+            {
+                Vector3 corner = local.center + Vector3.Scale(local.extents, new Vector3(x, y, z));
+                Vector3 point = toVisual.MultiplyPoint3x4(corner);
+                if (hasBounds)
+                    bounds.Encapsulate(point);
+                else
+                    bounds = new Bounds(point, Vector3.zero);
+                hasBounds = true;
+            }
+        }
+
+        if (!hasBounds)
+            return fallback;
+
+        var hitbox = new GameObject("Ball Hitbox");
+        hitbox.layer = fallback.gameObject.layer;
+        hitbox.transform.SetParent(visual, false);
+        BoxCollider box = hitbox.AddComponent<BoxCollider>();
+        box.center = bounds.center;
+        box.size = Vector3.Max(bounds.size, Vector3.one * 0.01f);
+        box.isTrigger = true;
+        return box;
     }
 
     private void BeginHop(Rabbit rabbit, Vector3 takeoff)
