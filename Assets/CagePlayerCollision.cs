@@ -9,7 +9,7 @@ internal sealed class CagePlayerCollision
     private const float HalfHeight = 0.8f;
     private const float Clearance = 0.001f;
     private const float EscapeStep = 0.15f;
-    private const int EscapeSearchRadius = 8;
+    private const int EscapeSearchRadius = 12;
     private const int EscapeSearchWidth = EscapeSearchRadius * 2 + 1;
     private const float OverheadPushSpeed = 4f;
     private const float CrushDelay = 0.4f;
@@ -24,6 +24,7 @@ internal sealed class CagePlayerCollision
     private readonly Queue<Vector2Int> escapeFrontier = new();
     private Collider[] nearby = new Collider[32];
     private float trappedTime;
+    private bool pushGraceUsed;
 
     public CagePlayerCollision(RabbitField rabbitField, Vector3 eyePosition, float halfSize)
     {
@@ -77,16 +78,31 @@ internal sealed class CagePlayerCollision
         }
 
         var remaining = MeasurePressure(position);
-        trappedTime = remaining.StackContact && remaining.Amount > Clearance &&
-            IsBlockedOnThreeSides(position, remaining.Amount, forward)
-            ? trappedTime + deltaTime
-            : 0f;
-        if (trappedTime >= CrushDelay)
+        if (remaining.Amount <= Clearance)
         {
-            if (HasEscapeRoute(position, remaining.Amount) || TryPushForSpace(position, forward))
-                trappedTime = 0f;
-            else
-                rabbitField.EndGameByCrushing();
+            trappedTime = 0f;
+            pushGraceUsed = false;
+        }
+        else if (remaining.StackContact)
+        {
+            trappedTime += deltaTime;
+            if (trappedTime >= CrushDelay)
+            {
+                if (HasEscapeRoute(position, remaining.Amount))
+                {
+                    trappedTime = 0f;
+                    pushGraceUsed = false;
+                }
+                else if (!pushGraceUsed && TryPushForSpace(position, forward))
+                {
+                    pushGraceUsed = true;
+                    trappedTime = 0f;
+                }
+                else
+                {
+                    rabbitField.EndGameByCrushing();
+                }
+            }
         }
 
         body.transform.position = position;
@@ -111,7 +127,7 @@ internal sealed class CagePlayerCollision
         for (int i = 0; i < count; i++)
         {
             if (rabbitField.IsTarget(nearby[i]))
-                contacts.Add((nearby[i], nearby[i].bounds, rabbitField.TookOffFromStack(nearby[i])));
+                contacts.Add((nearby[i], nearby[i].bounds, rabbitField.IsPartOfStack(nearby[i])));
             nearby[i] = null;
         }
     }
@@ -221,9 +237,7 @@ internal sealed class CagePlayerCollision
                 if (to != ClampToCage(to) || !CanTraverse(from, to, pressureLimit, out float pressure))
                     continue;
 
-                // Reaching the edge means the player can keep moving out of the immediate squeeze.
-                if (pressure <= Clearance || next.x == 0 || next.x == EscapeSearchWidth - 1 ||
-                    next.y == 0 || next.y == EscapeSearchWidth - 1)
+                if (pressure <= Clearance)
                     return true;
 
                 escapeVisited[next.x, next.y] = true;
@@ -245,21 +259,6 @@ internal sealed class CagePlayerCollision
         }
 
         return position;
-    }
-
-    private bool IsBlockedOnThreeSides(Vector3 position, float pressure, Vector3 forward)
-    {
-        int blocked = 0;
-        Vector3 direction = forward;
-        for (int side = 0; side < 4; side++)
-        {
-            if (!CanEscape(position, pressure, direction) && ++blocked == 3)
-                return true;
-
-            direction = Vector3.Cross(Vector3.up, direction);
-        }
-
-        return false;
     }
 
     private bool CanEscape(Vector3 position, float pressure, Vector3 direction)

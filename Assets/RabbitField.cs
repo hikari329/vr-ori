@@ -459,9 +459,22 @@ public sealed class RabbitField : MonoBehaviour
     public bool IsTarget(Collider target) => targets.ContainsKey(target);
     public bool IsBallTarget(Collider target) => ballTargets.ContainsKey(target);
 
-    public bool TookOffFromStack(Collider target) =>
-        targets.TryGetValue(target, out Rabbit rabbit) &&
-        rabbit.Takeoff.y > center.y + settings.RabbitSize;
+    public bool IsPartOfStack(Collider target)
+    {
+        if (!targets.TryGetValue(target, out Rabbit rabbit))
+            return false;
+
+        float size = settings.RabbitSize;
+        if (rabbit.Takeoff.y > center.y + size)
+            return true;
+
+        const float contactProbe = 0.005f;
+        if (rabbit.Position.y < center.y + 1.5f * size - contactProbe)
+            return false;
+
+        Rabbit support = FindOverlappingRabbit(rabbit.Position - Vector3.up * contactProbe, size, rabbit);
+        return support != null && support.Position.y < rabbit.Position.y;
+    }
 
     public void RemoveRabbit(Collider target)
     {
