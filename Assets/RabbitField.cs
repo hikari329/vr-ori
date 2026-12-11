@@ -377,6 +377,7 @@ public sealed class RabbitField : MonoBehaviour
         {
             GameObject model = Instantiate(settings.CageVisualPrefab, cage.transform, false);
             PrimitiveVisual.RemoveColliders(model);
+            ApplyCageMaterialFallback(model);
             return;
         }
 
@@ -400,6 +401,9 @@ public sealed class RabbitField : MonoBehaviour
         PrimitiveVisual.RemoveColliders(floor);
         Mesh cube = floor.GetComponent<MeshFilter>().sharedMesh;
         MeshRenderer floorRenderer = floor.GetComponent<MeshRenderer>();
+        if (settings.CageMaterial != null)
+            floorRenderer.sharedMaterial = settings.CageMaterial;
+
         Tint(floorRenderer, new Color(0.37f, 0.58f, 0.42f));
 
         int segments = Mathf.CeilToInt(width / 0.4f);
@@ -454,6 +458,48 @@ public sealed class RabbitField : MonoBehaviour
         MeshRenderer renderer = grille.GetComponent<MeshRenderer>();
         renderer.sharedMaterial = floorRenderer.sharedMaterial;
         Tint(renderer, new Color(0.27f, 0.31f, 0.36f));
+    }
+
+    private void ApplyCageMaterialFallback(GameObject model)
+    {
+        Material fallback = settings.CageMaterial;
+        if (fallback == null)
+            return;
+
+        var properties = new MaterialPropertyBlock();
+        foreach (Renderer renderer in model.GetComponentsInChildren<Renderer>(true))
+        {
+            Material[] materials = renderer.sharedMaterials;
+            bool replaced = false;
+            for (int slot = 0; slot < materials.Length; slot++)
+            {
+                Material original = materials[slot];
+                Shader shader = original != null ? original.shader : null;
+                if (shader != null && shader.isSupported && shader.name != "Hidden/InternalErrorShader" &&
+                    shader.name != "Standard" && shader.name != "Standard (Specular setup)" &&
+                    !shader.name.StartsWith("Legacy Shaders/", System.StringComparison.Ordinal))
+                    continue;
+
+                materials[slot] = fallback;
+                replaced = true;
+                if (original == null)
+                    continue;
+
+                renderer.GetPropertyBlock(properties, slot);
+                if (original.HasProperty("_BaseColor"))
+                    properties.SetColor(BaseColor, original.GetColor("_BaseColor"));
+                else if (original.HasProperty("_Color"))
+                    properties.SetColor(BaseColor, original.GetColor("_Color"));
+
+                string map = original.HasProperty("_BaseMap") ? "_BaseMap" : "_MainTex";
+                if (original.HasProperty(map) && original.GetTexture(map) is Texture texture)
+                    properties.SetTexture("_BaseMap", texture);
+                renderer.SetPropertyBlock(properties, slot);
+            }
+
+            if (replaced)
+                renderer.sharedMaterials = materials;
+        }
     }
 
     public bool IsTarget(Collider target) => targets.ContainsKey(target);

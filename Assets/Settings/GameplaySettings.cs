@@ -25,6 +25,8 @@ public sealed class GameplaySettings : ScriptableObject
     [Min(1f)] public float CageHeight = 10f;
     [Tooltip("Optional cage model. Use the floor centre as the origin and match Arena Half Size and Cage Height. Its colliders are ignored.")]
     public GameObject CageVisualPrefab;
+    [Tooltip("Build-included material for the default cage and unsupported cage prefab materials.")]
+    public Material CageMaterial;
 
     [Header("Balls")]
     [Tooltip("Optional appearance prefab. Its colliders are ignored.")]
