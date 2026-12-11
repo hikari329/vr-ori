@@ -19,6 +19,7 @@ public sealed class PlayerBallLauncher : MonoBehaviour
     {
         public GameObject Object;
         public Vector3 Direction;
+        public float Speed;
         public float RemainingTime;
     }
 
@@ -33,7 +34,7 @@ public sealed class PlayerBallLauncher : MonoBehaviour
     private bool desktopCursorCaptured;
     private bool desktopControlsActive;
     private bool fireRequested;
-    private double nextFireTime;
+    private double lastFireTime = double.NegativeInfinity;
 
 #if UNITY_WEBGL && !UNITY_EDITOR
     [System.Runtime.InteropServices.DllImport("__Internal")]
@@ -117,11 +118,14 @@ public sealed class PlayerBallLauncher : MonoBehaviour
 
         double now = Time.timeAsDouble;
         bool fireHeld = mouseHeld || questButtonHeld || (holdFireButton != null && holdFireButton.IsHeld);
-        if (fireRequested || (fireHeld && now >= nextFireTime))
+        int tier = Mathf.Min(rabbitField.RabbitCount / Mathf.Max(1, settings.RabbitsPerFirepowerTier),
+            settings.MaxFirepowerTier);
+        float fireInterval = settings.FireInterval / (1f + tier * settings.FireRateBonusPerTier);
+        if (fireRequested || (fireHeld && now - lastFireTime >= fireInterval))
         {
             fireRequested = false;
-            LaunchBall();
-            nextFireTime = now + settings.FireInterval;
+            LaunchVolley(tier);
+            lastFireTime = now;
         }
     }
 
@@ -213,7 +217,25 @@ public sealed class PlayerBallLauncher : MonoBehaviour
         label.color = Color.white;
     }
 
-    private void LaunchBall()
+    private void LaunchVolley(int tier)
+    {
+        float speed = settings.BallSpeed * (1f + tier * settings.BallSpeedBonusPerTier);
+        Vector3 forward = transform.forward;
+        LaunchBall(forward, speed);
+
+        int extraBalls = tier * settings.ExtraBallsPerTier;
+        float spread = Mathf.Min(85f, tier * settings.SpreadAnglePerTier) * Mathf.Deg2Rad;
+        float forwardWeight = Mathf.Cos(spread);
+        float spreadWeight = Mathf.Sin(spread);
+        for (int i = 0; i < extraBalls; i++)
+        {
+            float angle = i * (2f * Mathf.PI / extraBalls);
+            Vector3 radial = transform.right * Mathf.Cos(angle) + transform.up * Mathf.Sin(angle);
+            LaunchBall(forward * forwardWeight + radial * spreadWeight, speed);
+        }
+    }
+
+    private void LaunchBall(Vector3 direction, float speed)
     {
         GameObject ball = GameObject.CreatePrimitive(PrimitiveType.Sphere);
         ball.name = "Player Ball";
@@ -222,9 +244,8 @@ public sealed class PlayerBallLauncher : MonoBehaviour
         foreach (Renderer renderer in ball.GetComponentsInChildren<Renderer>(true))
             renderer.shadowCastingMode = ShadowCastingMode.Off;
         ball.transform.localScale = Vector3.one * (2f * settings.BallRadius);
-        Vector3 direction = transform.forward;
         ball.transform.position = transform.position + direction * (2f * settings.BallRadius);
-        balls.Add(new Ball { Object = ball, Direction = direction, RemainingTime = settings.BallLifetime });
+        balls.Add(new Ball { Object = ball, Direction = direction, Speed = speed, RemainingTime = settings.BallLifetime });
     }
 
     private void AdvanceBall(int index)
@@ -232,7 +253,7 @@ public sealed class PlayerBallLauncher : MonoBehaviour
         Ball ball = balls[index];
         Vector3 origin = ball.Object.transform.position;
         float stepTime = Mathf.Min(Time.deltaTime, ball.RemainingTime);
-        float distance = settings.BallSpeed * stepTime;
+        float distance = ball.Speed * stepTime;
         Collider target = FindRabbit(origin, ball.Direction, distance);
         if (target != null)
         {

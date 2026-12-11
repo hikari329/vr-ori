@@ -30,6 +30,18 @@ public sealed class GameplaySettings : ScriptableObject
     [Min(0.01f), Tooltip("Seconds between shots while holding FIRE.")]
     public float FireInterval = 0.2f;
 
+    [Header("Firepower Scaling")]
+    [Min(1), Tooltip("One firepower tier per this many live rabbits.")]
+    public int RabbitsPerFirepowerTier = 16;
+    [Min(0)] public int MaxFirepowerTier = 4;
+    [Min(0f), Tooltip("Fraction of base ball speed added per tier.")]
+    public float BallSpeedBonusPerTier = 0.25f;
+    [Min(0f), Tooltip("Fraction of base shots per second added per tier.")]
+    public float FireRateBonusPerTier = 0.25f;
+    [Min(0)] public int ExtraBallsPerTier = 2;
+    [Min(0f), Tooltip("Degrees added to the spread cone half-angle per tier.")]
+    public float SpreadAnglePerTier = 3f;
+
     [Header("View")]
     [Min(0f)] public float PointerSensitivity = 0.15f;
     [Min(0f)] public float StickDegreesPerSecond = 120f;

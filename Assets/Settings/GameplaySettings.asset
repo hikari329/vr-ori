@@ -26,6 +26,12 @@ MonoBehaviour:
   BallSpeed: 35
   BallLifetime: 4
   FireInterval: 0.2
+  RabbitsPerFirepowerTier: 16
+  MaxFirepowerTier: 4
+  BallSpeedBonusPerTier: 0.25
+  FireRateBonusPerTier: 0.25
+  ExtraBallsPerTier: 2
+  SpreadAnglePerTier: 3
   PointerSensitivity: 0.15
   StickDegreesPerSecond: 120
   PitchLimit: 89

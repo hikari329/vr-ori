@@ -30,6 +30,7 @@ public sealed class RabbitField : MonoBehaviour
     private bool firstRabbitRevealed;
 
     public bool HasStarted { get; private set; }
+    public int RabbitCount => rabbits.Count;
 
     private void Start()
     {
