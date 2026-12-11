@@ -31,7 +31,7 @@ internal sealed class CagePlayerCollision
         body.transform.position = eyePosition;
     }
 
-    public Vector3 Move(Vector3 position, Vector3 movement, float deltaTime)
+    public Vector3 Move(Vector3 position, Vector3 movement, Vector3 forward, float deltaTime)
     {
         CollectContacts(position, movement.magnitude);
         for (int i = 0; i < 4; i++)
@@ -57,7 +57,8 @@ internal sealed class CagePlayerCollision
         }
 
         float remainingPressure = MeasurePressure(position, out _, out bool stackContact);
-        trappedTime = stackContact && remainingPressure > Clearance && !HasEscape(position, remainingPressure)
+        trappedTime = stackContact && remainingPressure > Clearance &&
+            IsBlockedOnThreeSides(position, remainingPressure, forward)
             ? trappedTime + deltaTime
             : 0f;
         if (trappedTime >= CrushDelay)
@@ -98,23 +99,33 @@ internal sealed class CagePlayerCollision
             : position;
     }
 
-    private bool HasEscape(Vector3 position, float pressure)
+    private bool IsBlockedOnThreeSides(Vector3 position, float pressure, Vector3 forward)
     {
-        for (int direction = 0; direction < 16; direction++)
+        int blocked = 0;
+        Vector3 direction = forward;
+        for (int side = 0; side < 4; side++)
         {
-            float angle = direction * (2f * Mathf.PI / 16f);
-            Vector3 step = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * EscapeStep;
-            Vector3 next = position;
-            // A level first step can still lead around the side of a rabbit.
-            for (int i = 0; i < 4; i++)
-            {
-                next = ClampToCage(next + step);
-                float nextPressure = MeasurePressure(next, out _, out _);
-                if (nextPressure > pressure + Clearance)
-                    break;
-                if (nextPressure < pressure - Clearance)
-                    return true;
-            }
+            if (!CanEscape(position, pressure, direction) && ++blocked == 3)
+                return true;
+
+            direction = Vector3.Cross(Vector3.up, direction);
+        }
+
+        return false;
+    }
+
+    private bool CanEscape(Vector3 position, float pressure, Vector3 direction)
+    {
+        Vector3 step = direction * EscapeStep;
+        // A level first step can still lead around the side of a rabbit.
+        for (int i = 0; i < 4; i++)
+        {
+            position = ClampToCage(position + step);
+            float nextPressure = MeasurePressure(position, out _, out _);
+            if (nextPressure > pressure + Clearance)
+                return false;
+            if (nextPressure < pressure - Clearance)
+                return true;
         }
 
         return false;

@@ -90,7 +90,7 @@ public sealed class PlayerView : MonoBehaviour
         Vector3 right = Vector3.Cross(Vector3.up, forward);
         Vector3 movement = (forward * direction.y + right * direction.x) *
             (settings.MoveSpeed * Time.deltaTime);
-        transform.position = collision.Move(transform.position, movement, Time.deltaTime);
+        transform.position = collision.Move(transform.position, movement, forward, Time.deltaTime);
     }
 
     private void OnDestroy() => collision?.Destroy();
