@@ -72,7 +72,14 @@ public sealed class PlayerBallLauncher : MonoBehaviour
         {
             Physics.SyncTransforms();
             for (int i = balls.Count - 1; i >= 0; i--)
+            {
                 AdvanceBall(i);
+                if (rabbitField.IsGameOver)
+                {
+                    ShowGameOver();
+                    return;
+                }
+            }
         }
 
         double now = Time.timeAsDouble;
@@ -124,8 +131,11 @@ public sealed class PlayerBallLauncher : MonoBehaviour
         label.rectTransform.anchorMin = Vector2.zero;
         label.rectTransform.anchorMax = Vector2.one;
         label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
-        label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        label.text = "GAME OVER\nCrushed by rabbits";
+        bool noRabbits = rabbitField.GameOverReason == RabbitField.EndReason.NoRabbits;
+        label.font = noRabbits
+            ? Resources.Load<Font>("GameOverJapanese")
+            : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        label.text = noRabbits ? "GAME OVER\n(精神崩壊)" : "GAME OVER\nCrushed by rabbits";
         label.fontSize = 27;
         label.alignment = TextAnchor.MiddleCenter;
         label.color = Color.white;

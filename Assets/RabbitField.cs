@@ -62,9 +62,17 @@ public sealed class RabbitField : MonoBehaviour
         }
     }
 
-    public bool IsGameOver { get; private set; }
+    public enum EndReason
+    {
+        None,
+        Crushed,
+        NoRabbits
+    }
 
-    public void EndGame() => IsGameOver = true;
+    public EndReason GameOverReason { get; private set; }
+    public bool IsGameOver => GameOverReason != EndReason.None;
+
+    public void EndGameByCrushing() => GameOverReason = EndReason.Crushed;
 
     private void CreateCage()
     {
@@ -107,6 +115,8 @@ public sealed class RabbitField : MonoBehaviour
         rabbits.Remove(rabbit);
         target.enabled = false;
         Destroy(target.gameObject);
+        if (rabbits.Count == 0)
+            GameOverReason = EndReason.NoRabbits;
     }
 
     private void SpawnRabbit(Vector3 position)

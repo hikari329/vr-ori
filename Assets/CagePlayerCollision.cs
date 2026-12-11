@@ -61,7 +61,7 @@ internal sealed class CagePlayerCollision
             ? trappedTime + deltaTime
             : 0f;
         if (trappedTime >= CrushDelay)
-            rabbitField.EndGame();
+            rabbitField.EndGameByCrushing();
 
         body.transform.position = position;
         return position;
