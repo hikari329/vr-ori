@@ -88,11 +88,14 @@ public sealed class RabbitField : MonoBehaviour
             while (rabbit.HopElapsed >= rabbit.HopDuration)
             {
                 rabbit.HopElapsed -= rabbit.HopDuration;
-                Vector3 landing = rabbit.Landing;
-                landingSlots.Remove(rabbit.LandingSlot);
-                BeginHop(rabbit, landing);
-                for (int child = 0; child < rabbit.OffspringCount; child++)
-                    SpawnRabbit(landing);
+                CompleteLanding(rabbit, rabbit.Landing);
+            }
+
+            if (rabbit.HopElapsed >= rabbit.HopDuration * 0.5f && TryLandOnRabbit(rabbit, out Vector3 landing))
+            {
+                rabbit.HopElapsed = 0f;
+                rabbit.PushOffset = Vector3.zero;
+                CompleteLanding(rabbit, landing);
             }
         }
 
@@ -120,6 +123,53 @@ public sealed class RabbitField : MonoBehaviour
                 PlaceRabbit(placed, placed.Landing, size);
             break;
         }
+    }
+
+    private void CompleteLanding(Rabbit rabbit, Vector3 landing)
+    {
+        landingSlots.Remove(rabbit.LandingSlot);
+        BeginHop(rabbit, landing);
+        for (int child = 0; child < rabbit.OffspringCount; child++)
+            SpawnRabbit(landing);
+    }
+
+    private bool TryLandOnRabbit(Rabbit rabbit, out Vector3 landing)
+    {
+        float size = settings.RabbitSize;
+        landing = ClampRabbitToCage(HopPosition(rabbit) + rabbit.PushOffset, size);
+        if (landing.y >= rabbit.Position.y)
+            return false;
+
+        Vector3Int lowestCell = CellAt(landing - Vector3.up * size, size);
+        int highestCell = CellAt(rabbit.Position - Vector3.up * size, size).y;
+        float landingHeight = float.NegativeInfinity;
+        // Use the previous physics pose for every rabbit so landing does not depend on update order.
+        for (int x = -1; x <= 1; x++)
+        for (int z = -1; z <= 1; z++)
+        for (int y = lowestCell.y; y <= highestCell; y++)
+        {
+            var cell = new Vector3Int(lowestCell.x + x, y, lowestCell.z + z);
+            occupiedCells.TryGetValue(cell, out Rabbit support);
+            for (; support != null; support = support.NextInCell)
+            {
+                if (support == rabbit || support.Collider == null || !targets.ContainsKey(support.Collider))
+                    continue;
+
+                float top = support.Position.y + size;
+                if (top >= landing.y && top <= rabbit.Position.y &&
+                    Mathf.Abs(support.Position.x - landing.x) < size &&
+                    Mathf.Abs(support.Position.z - landing.z) < size)
+                {
+                    landingHeight = Mathf.Max(landingHeight, top);
+                }
+            }
+        }
+
+        if (float.IsNegativeInfinity(landingHeight))
+            return false;
+
+        landing.y = landingHeight;
+        return true;
     }
 
     private void PlaceRabbit(Rabbit rabbit, Vector3 position, float size)
