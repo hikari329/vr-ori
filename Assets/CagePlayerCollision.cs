@@ -13,6 +13,7 @@ internal sealed class CagePlayerCollision
     private const int EscapeSearchWidth = EscapeSearchRadius * 2 + 1;
     private const float OverheadPushSpeed = 4f;
     private const float CrushDelay = 0.4f;
+    private const float PressureRecoveryDelay = 0.2f;
 
     private readonly RabbitField rabbitField;
     private readonly Vector3 cageCenter;
@@ -24,6 +25,7 @@ internal sealed class CagePlayerCollision
     private readonly Queue<Vector2Int> escapeFrontier = new();
     private Collider[] nearby = new Collider[32];
     private float trappedTime;
+    private float timeWithoutPressure;
     private bool pushGraceUsed;
 
     public CagePlayerCollision(RabbitField rabbitField, Vector3 eyePosition, float halfSize)
@@ -80,13 +82,21 @@ internal sealed class CagePlayerCollision
         var remaining = MeasurePressure(position);
         if (remaining.Amount <= Clearance)
         {
-            trappedTime = 0f;
-            pushGraceUsed = false;
+            // A hopping rabbit can break contact for a single frame without opening space.
+            timeWithoutPressure += deltaTime;
+            if (timeWithoutPressure >= PressureRecoveryDelay)
+            {
+                trappedTime = 0f;
+                pushGraceUsed = false;
+            }
         }
-        else if (remaining.StackContact)
+        else
         {
-            trappedTime += deltaTime;
-            if (trappedTime >= CrushDelay)
+            timeWithoutPressure = 0f;
+            if (remaining.StackContact)
+                trappedTime += deltaTime;
+
+            if (remaining.StackContact && trappedTime >= CrushDelay)
             {
                 if (HasEscapeRoute(position, remaining.Amount))
                 {
