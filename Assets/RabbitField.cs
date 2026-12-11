@@ -33,9 +33,14 @@ public sealed class RabbitField : MonoBehaviour
     private Transform field;
     private Mesh cageGrilleMesh;
     private bool firstRabbitRevealed;
+    private double startedAt;
+    private double endedAt;
 
     public bool HasStarted { get; private set; }
     public int RabbitCount => rabbits.Count;
+    public double SurvivalTime => HasStarted
+        ? (IsGameOver ? endedAt : Time.timeAsDouble) - startedAt
+        : 0.0;
 
     private void Start()
     {
@@ -48,7 +53,11 @@ public sealed class RabbitField : MonoBehaviour
 
     public void StartGame()
     {
+        if (HasStarted)
+            return;
+
         RevealFirstRabbit();
+        startedAt = Time.timeAsDouble;
         HasStarted = true;
     }
 
@@ -172,7 +181,16 @@ public sealed class RabbitField : MonoBehaviour
     public EndReason GameOverReason { get; private set; }
     public bool IsGameOver => GameOverReason != EndReason.None;
 
-    public void EndGameByCrushing() => GameOverReason = EndReason.Crushed;
+    public void EndGameByCrushing() => EndGame(EndReason.Crushed);
+
+    private void EndGame(EndReason reason)
+    {
+        if (IsGameOver)
+            return;
+
+        endedAt = Time.timeAsDouble;
+        GameOverReason = reason;
+    }
 
     private void CreateCage()
     {
@@ -286,7 +304,7 @@ public sealed class RabbitField : MonoBehaviour
         target.enabled = false;
         Destroy(target.gameObject);
         if (rabbits.Count == 0)
-            GameOverReason = EndReason.NoRabbits;
+            EndGame(EndReason.NoRabbits);
     }
 
     private void SpawnRabbit(Vector3 position)

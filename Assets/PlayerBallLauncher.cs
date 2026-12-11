@@ -28,6 +28,10 @@ public sealed class PlayerBallLauncher : MonoBehaviour
     private GameObject ballPrefab;
     private GameObject screenControls;
     private GameObject gameOverBanner;
+    private Canvas timerCanvas;
+    private RectTransform timerPanel;
+    private Text timerLabel;
+    private long displayedSeconds = -1;
     private RectTransform fireButton;
     private HoldFireButton holdFireButton;
     private bool questButtonHeld;
@@ -75,6 +79,7 @@ public sealed class PlayerBallLauncher : MonoBehaviour
         if (!rabbitField.HasStarted)
             return;
 
+        UpdateTimer();
         if (rabbitField.IsGameOver)
         {
             ReleaseDesktopCursor();
@@ -174,49 +179,94 @@ public sealed class PlayerBallLauncher : MonoBehaviour
 
     private void ShowGameOver()
     {
+        UpdateTimer();
         if (screenControls != null)
             screenControls.SetActive(false);
         for (int i = balls.Count - 1; i >= 0; i--)
             RemoveBall(i);
 
-        gameOverBanner = new GameObject("Game Over", typeof(RectTransform), typeof(Canvas));
-        Canvas canvas = gameOverBanner.GetComponent<Canvas>();
+        gameOverBanner = CreateDisplayCanvas("Game Over", 10).gameObject;
+
+        var panel = new GameObject("Loss Message", typeof(RectTransform), typeof(Image));
+        var panelRect = (RectTransform)panel.transform;
+        panelRect.SetParent(gameOverBanner.transform, false);
+        panelRect.sizeDelta = new Vector2(340f, 164f);
+        panel.GetComponent<Image>().color = new Color(0.12f, 0.08f, 0.12f, 0.95f);
+
+        Text label = CreateDisplayLabel(panelRect, 27);
+        bool noRabbits = rabbitField.GameOverReason == RabbitField.EndReason.NoRabbits;
+        string reason = noRabbits ? "(精神崩壊)" : "ウサギに圧死した";
+        label.text = $"GAME OVER\n{reason}\n耐えた時間は {timerLabel.text}";
+    }
+
+    private Canvas CreateDisplayCanvas(string canvasName, int sortingOrder)
+    {
+        var root = new GameObject(canvasName, typeof(RectTransform), typeof(Canvas));
+        Canvas canvas = root.GetComponent<Canvas>();
         if (!Application.isEditor && XRSettings.isDeviceActive)
         {
             canvas.renderMode = RenderMode.WorldSpace;
-            var frame = (RectTransform)gameOverBanner.transform;
+            var frame = (RectTransform)root.transform;
             frame.SetParent(transform, false);
             frame.localPosition = Vector3.forward * 1.25f;
             frame.localScale = Vector3.one * 0.0025f;
-            frame.sizeDelta = new Vector2(360f, 140f);
+            frame.sizeDelta = new Vector2(400f, 400f);
         }
         else
         {
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 10;
-            CanvasScaler scaler = gameOverBanner.AddComponent<CanvasScaler>();
+            canvas.sortingOrder = sortingOrder;
+            CanvasScaler scaler = root.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = Vector2.one * ControlReferenceSize;
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
         }
 
-        var panel = new GameObject("Loss Message", typeof(RectTransform), typeof(Image));
-        var panelRect = (RectTransform)panel.transform;
-        panelRect.SetParent(gameOverBanner.transform, false);
-        panelRect.sizeDelta = new Vector2(340f, 130f);
-        panel.GetComponent<Image>().color = new Color(0.12f, 0.08f, 0.12f, 0.95f);
+        return canvas;
+    }
 
+    private void UpdateTimer()
+    {
+        if (timerCanvas == null)
+        {
+            timerCanvas = CreateDisplayCanvas("Survival Timer", 9);
+            var panel = new GameObject("Time", typeof(RectTransform), typeof(Image));
+            timerPanel = (RectTransform)panel.transform;
+            timerPanel.SetParent(timerCanvas.transform, false);
+            timerPanel.anchorMin = timerPanel.anchorMax = new Vector2(0.5f, 1f);
+            timerPanel.pivot = new Vector2(0.5f, 1f);
+            timerPanel.sizeDelta = new Vector2(114f, 42f);
+            panel.GetComponent<Image>().color = new Color(0.12f, 0.08f, 0.12f, 0.85f);
+            timerLabel = CreateDisplayLabel(timerPanel, 24);
+            displayedSeconds = -1;
+        }
+
+        float topInset = 0f;
+        if (timerCanvas.renderMode == RenderMode.ScreenSpaceOverlay && Screen.safeArea.height > 0f)
+            topInset = (Screen.height - Screen.safeArea.yMax) / Mathf.Max(0.01f, timerCanvas.scaleFactor);
+        timerPanel.anchoredPosition = new Vector2(0f, -14f - topInset);
+
+        long seconds = (long)rabbitField.SurvivalTime;
+        if (seconds != displayedSeconds)
+        {
+            displayedSeconds = seconds;
+            timerLabel.text = $"{seconds / 60:00}:{seconds % 60:00}";
+        }
+    }
+
+    private static Text CreateDisplayLabel(RectTransform parent, int fontSize)
+    {
         var label = new GameObject("Label", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
-        label.rectTransform.SetParent(panelRect, false);
+        label.rectTransform.SetParent(parent, false);
         label.rectTransform.anchorMin = Vector2.zero;
         label.rectTransform.anchorMax = Vector2.one;
         label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
-        bool noRabbits = rabbitField.GameOverReason == RabbitField.EndReason.NoRabbits;
         label.font = Resources.Load<Font>("GameOverJapanese");
-        label.text = noRabbits ? "GAME OVER\n(精神崩壊)" : "GAME OVER\nウサギに圧死した";
-        label.fontSize = 27;
+        label.fontSize = fontSize;
         label.alignment = TextAnchor.MiddleCenter;
         label.color = Color.white;
+        label.raycastTarget = false;
+        return label;
     }
 
     private void LaunchVolley(int tier)
@@ -379,6 +429,8 @@ public sealed class PlayerBallLauncher : MonoBehaviour
             Destroy(screenControls);
         if (gameOverBanner != null)
             Destroy(gameOverBanner);
+        if (timerCanvas != null)
+            Destroy(timerCanvas.gameObject);
 
         foreach (Ball ball in balls)
             Destroy(ball.Object);
