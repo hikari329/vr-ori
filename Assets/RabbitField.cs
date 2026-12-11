@@ -15,6 +15,11 @@ public sealed class RabbitField : MonoBehaviour
         public int OffspringCount;
         public Vector3 Position;
         public Rabbit NextInCell;
+        public Vector3Int LandingSlot;
+        public float HopElapsed;
+        public float HopDuration;
+        public Transform Visual;
+        public Quaternion VisualRotation;
     }
 
     private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
@@ -22,11 +27,10 @@ public sealed class RabbitField : MonoBehaviour
         { Vector3.right, Vector3.left, Vector3.forward, Vector3.back };
     private readonly List<Rabbit> rabbits = new();
     private readonly Dictionary<Collider, Rabbit> targets = new();
-    private readonly Dictionary<Vector2Int, int> landingColumns = new();
+    private readonly HashSet<Vector3Int> landingSlots = new();
     private readonly Dictionary<Vector3Int, Rabbit> occupiedCells = new();
     private Vector3 center;
     private Transform field;
-    private float hopElapsed;
     private bool firstRabbitRevealed;
 
     public bool HasStarted { get; private set; }
@@ -62,29 +66,28 @@ public sealed class RabbitField : MonoBehaviour
         if (!HasStarted || IsGameOver)
             return;
 
-        float duration = Mathf.Max(0.1f, settings.RabbitHopInterval);
-        hopElapsed += Time.deltaTime;
-        while (hopElapsed >= duration)
+        int existingCount = rabbits.Count;
+        for (int i = 0; i < existingCount; i++)
         {
-            hopElapsed -= duration;
-            landingColumns.Clear();
-            int landingCount = rabbits.Count;
-            for (int i = 0; i < landingCount; i++)
+            Rabbit rabbit = rabbits[i];
+            rabbit.HopElapsed += Time.deltaTime;
+            while (rabbit.HopElapsed >= rabbit.HopDuration)
             {
-                Rabbit rabbit = rabbits[i];
+                rabbit.HopElapsed -= rabbit.HopDuration;
                 Vector3 landing = rabbit.Landing;
+                landingSlots.Remove(rabbit.LandingSlot);
                 BeginHop(rabbit, landing);
                 for (int child = 0; child < rabbit.OffspringCount; child++)
                     SpawnRabbit(landing);
             }
         }
 
-        float phase = hopElapsed / duration;
-        float height = settings.RabbitJumpHeight * 4f * phase * (1f - phase);
         float size = settings.RabbitSize;
         occupiedCells.Clear();
         foreach (Rabbit rabbit in rabbits)
         {
+            float phase = rabbit.HopElapsed / rabbit.HopDuration;
+            float height = settings.RabbitJumpHeight * 4f * phase * (1f - phase);
             Vector3 intended = Vector3.Lerp(rabbit.Takeoff, rabbit.Landing, phase) + Vector3.up * height;
             rabbit.Position = ResolveRabbitContact(intended, rabbit.Position, size);
             rabbit.Collider.transform.position = rabbit.Position;
@@ -213,6 +216,7 @@ public sealed class RabbitField : MonoBehaviour
 
         targets.Remove(target);
         rabbits.Remove(rabbit);
+        landingSlots.Remove(rabbit.LandingSlot);
         target.enabled = false;
         Destroy(target.gameObject);
         if (rabbits.Count == 0)
@@ -231,13 +235,21 @@ public sealed class RabbitField : MonoBehaviour
         BoxCollider collider = model.GetComponent<BoxCollider>();
         collider.isTrigger = true;
         PrimitiveVisual.Attach(model, prefab);
+        Transform visual = model.transform.Find("Visual");
         if (prefab == null)
         {
             Color color = isRare ? new Color(1f, 0.76f, 0.16f) : new Color(1f, 0.66f, 0.78f);
-            Tint(model.transform.Find("Visual").GetComponent<MeshRenderer>(), color);
+            Tint(visual.GetComponent<MeshRenderer>(), color);
         }
 
-        var rabbit = new Rabbit { Collider = collider, Position = position, OffspringCount = isRare ? 3 : 1 };
+        var rabbit = new Rabbit
+        {
+            Collider = collider,
+            Position = position,
+            OffspringCount = isRare ? 3 : 1,
+            Visual = visual,
+            VisualRotation = visual.localRotation
+        };
         model.transform.position = position;
         BeginHop(rabbit, position);
         rabbits.Add(rabbit);
@@ -248,17 +260,31 @@ public sealed class RabbitField : MonoBehaviour
     {
         Vector3 towardPlayer = Vector3.ProjectOnPlane(transform.position - takeoff, Vector3.up);
         Vector2 chase = new Vector2(towardPlayer.x, towardPlayer.z).normalized;
-        Vector2 offset = (Random.insideUnitCircle.normalized + 0.5f * chase).normalized *
-            settings.RabbitHopDistance;
         float size = settings.RabbitSize;
         int edge = Mathf.Max(0, Mathf.FloorToInt((settings.ArenaHalfSize - size * 0.5f) / size));
-        var column = new Vector2Int(
-            Mathf.Clamp(Mathf.RoundToInt((takeoff.x + offset.x - center.x) / size), -edge, edge),
-            Mathf.Clamp(Mathf.RoundToInt((takeoff.z + offset.y - center.z) / size), -edge, edge));
-        landingColumns.TryGetValue(column, out int layer);
-        landingColumns[column] = layer + 1;
+        int startX = Mathf.RoundToInt((takeoff.x - center.x) / size);
+        int startZ = Mathf.RoundToInt((takeoff.z - center.z) / size);
+        Vector3Int slot = default;
+        for (int attempt = 0; attempt < 4; attempt++)
+        {
+            Vector2 offset = (Random.insideUnitCircle.normalized + 0.35f * chase).normalized *
+                (settings.RabbitHopDistance * Random.Range(0.75f, 1.25f));
+            slot.x = Mathf.Clamp(Mathf.RoundToInt((takeoff.x + offset.x - center.x) / size), -edge, edge);
+            slot.z = Mathf.Clamp(Mathf.RoundToInt((takeoff.z + offset.y - center.z) / size), -edge, edge);
+            if (slot.x != startX || slot.z != startZ)
+                break;
+        }
+
+        while (!landingSlots.Add(slot))
+            slot.y++;
+
+        rabbit.LandingSlot = slot;
+        rabbit.HopDuration = Mathf.Max(0.1f, settings.RabbitHopInterval * Random.Range(0.8f, 1.2f));
         rabbit.Takeoff = takeoff;
-        rabbit.Landing = center + new Vector3(column.x * size, (layer + 0.5f) * size, column.y * size);
+        rabbit.Landing = center + new Vector3(slot.x * size, (slot.y + 0.5f) * size, slot.z * size);
+        Vector3 heading = Vector3.ProjectOnPlane(rabbit.Landing - takeoff, Vector3.up);
+        if (heading.sqrMagnitude > 0.0001f)
+            rabbit.Visual.localRotation = Quaternion.LookRotation(heading) * rabbit.VisualRotation;
     }
 
     private static void Tint(MeshRenderer renderer, Color color)
