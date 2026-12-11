@@ -121,6 +121,9 @@ internal sealed class CagePlayerCollision
         Vector3 center = position + body.center;
         var reach = new Bounds(center, new Vector3(body.size.x + EscapeStep * 2f, body.size.y,
             body.size.z + EscapeStep * 2f));
+        Collider bestRabbit = null;
+        Vector3 bestDisplacement = Vector3.zero;
+        float bestPressure = float.PositiveInfinity;
         for (int i = 0; i < contacts.Count; i++)
         {
             var contact = contacts[i];
@@ -130,7 +133,6 @@ internal sealed class CagePlayerCollision
             Vector3 direction = Vector3.ProjectOnPlane(contact.Bounds.center - center, Vector3.up);
             direction = direction.sqrMagnitude > 0.0001f ? direction.normalized : forward;
             float width = contact.Bounds.size.x;
-            for (int step = 1; step <= 2; step++)
             for (int side = -2; side <= 4; side++)
             {
                 Vector3 pushDirection = side switch
@@ -142,25 +144,38 @@ internal sealed class CagePlayerCollision
                 if (side >= 3 && Vector3.Dot(contact.Bounds.center - center, pushDirection) < 0f)
                     continue;
 
-                Vector3 displacement = pushDirection * (width * step * 0.5f);
-                if (!rabbitField.CanPushRabbit(contact.Collider, displacement))
-                    continue;
-
-                Bounds pushed = contact.Bounds;
-                pushed.center += displacement;
-                contacts[i] = (contact.Collider, pushed, contact.FromStack);
-                float pressure = MeasurePressure(position).Amount;
-                if (pressure <= Clearance || HasEscapeRoute(position, pressure))
+                // A small gap still lets the rabbit give way, even if the player cannot fit through yet.
+                for (int divisor = 1; divisor <= 64; divisor *= 2)
                 {
-                    rabbitField.PushRabbit(contact.Collider, displacement);
-                    return true;
-                }
+                    Vector3 displacement = pushDirection * (width / divisor);
+                    if (!rabbitField.CanPushRabbit(contact.Collider, displacement))
+                        continue;
 
-                contacts[i] = contact;
+                    Bounds pushed = contact.Bounds;
+                    pushed.center += displacement;
+                    contacts[i] = (contact.Collider, pushed, contact.FromStack);
+                    float pressure = MeasurePressure(position).Amount;
+                    contacts[i] = contact;
+
+                    if (pressure < bestPressure - Clearance ||
+                        (Mathf.Abs(pressure - bestPressure) <= Clearance &&
+                         displacement.sqrMagnitude > bestDisplacement.sqrMagnitude))
+                    {
+                        bestRabbit = contact.Collider;
+                        bestDisplacement = displacement;
+                        bestPressure = pressure;
+                    }
+
+                    break;
+                }
             }
         }
 
-        return false;
+        if (bestRabbit == null)
+            return false;
+
+        rabbitField.PushRabbit(bestRabbit, bestDisplacement);
+        return true;
     }
 
     private Vector3 TryMove(Vector3 position, Vector3 step)
