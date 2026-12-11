@@ -278,11 +278,13 @@ public sealed class PlayerBallLauncher : MonoBehaviour
 
         int extraBalls = tier * settings.ExtraBallsPerTier;
         float spread = Mathf.Min(85f, tier * settings.SpreadAnglePerTier) * Mathf.Deg2Rad;
-        float forwardWeight = Mathf.Cos(spread);
-        float spreadWeight = Mathf.Sin(spread);
+        float minimumForwardWeight = Mathf.Cos(spread);
         for (int i = 0; i < extraBalls; i++)
         {
-            float angle = i * (2f * Mathf.PI / extraBalls);
+            // Sampling the forward component uniformly covers the whole cone, not just its rim.
+            float angle = UnityEngine.Random.Range(0f, 2f * Mathf.PI);
+            float forwardWeight = UnityEngine.Random.Range(minimumForwardWeight, 1f);
+            float spreadWeight = Mathf.Sqrt(Mathf.Max(0f, 1f - forwardWeight * forwardWeight));
             Vector3 radial = transform.right * Mathf.Cos(angle) + transform.up * Mathf.Sin(angle);
             LaunchBall(forward * forwardWeight + radial * spreadWeight, speed);
         }
