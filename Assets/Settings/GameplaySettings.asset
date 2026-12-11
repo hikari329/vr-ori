@@ -21,6 +21,7 @@ MonoBehaviour:
   RabbitHopDistance: 2.6
   MoveSpeed: 4
   ArenaHalfSize: 6
+  CageVisualPrefab: {fileID: 0}
   BallVisualPrefab: {fileID: 0}
   BallRadius: 0.06
   BallSpeed: 35

@@ -19,15 +19,20 @@ internal static class PrimitiveVisual
         {
             GameObject visual = Object.Instantiate(prefab, root.transform, false);
             visual.name = "Visual";
-            foreach (Collider collider in visual.GetComponentsInChildren<Collider>(true))
-            {
-                collider.enabled = false;
-                Object.Destroy(collider);
-            }
+            RemoveColliders(visual);
         }
 
         originalRenderer.enabled = false;
         Object.Destroy(originalRenderer);
         Object.Destroy(originalFilter);
+    }
+
+    public static void RemoveColliders(GameObject visual)
+    {
+        foreach (Collider collider in visual.GetComponentsInChildren<Collider>(true))
+        {
+            collider.enabled = false;
+            Object.Destroy(collider);
+        }
     }
 }

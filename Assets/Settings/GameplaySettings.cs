@@ -17,7 +17,11 @@ public sealed class GameplaySettings : ScriptableObject
 
     [Header("Movement")]
     [Min(0.1f)] public float MoveSpeed = 4f;
+
+    [Header("Cage")]
     [Min(4f)] public float ArenaHalfSize = 6f;
+    [Tooltip("Optional cage model. Place its origin at the floor centre and match its inner width to twice Arena Half Size. Its colliders are ignored.")]
+    public GameObject CageVisualPrefab;
 
     [Header("Balls")]
     [Tooltip("Optional appearance prefab. Its colliders are ignored.")]

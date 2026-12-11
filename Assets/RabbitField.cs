@@ -31,6 +31,7 @@ public sealed class RabbitField : MonoBehaviour
     private readonly Dictionary<Vector3Int, Rabbit> occupiedCells = new();
     private Vector3 center;
     private Transform field;
+    private Mesh cageGrilleMesh;
     private bool firstRabbitRevealed;
 
     public bool HasStarted { get; private set; }
@@ -175,32 +176,97 @@ public sealed class RabbitField : MonoBehaviour
 
     private void CreateCage()
     {
-        float halfSize = settings.ArenaHalfSize;
         const float wallHeight = 2f;
         const float wallThickness = 0.16f;
-        float width = halfSize * 2f;
-        float wallOffset = halfSize + wallThickness * 0.5f;
-        Vector3 wallCenter = center + Vector3.up * (wallHeight * 0.5f);
-        Color wallColor = new Color(0.43f, 0.46f, 0.51f);
-        CreateBlock("Floor", center - Vector3.up * 0.05f,
-            new Vector3(width, 0.1f, width), new Color(0.37f, 0.58f, 0.42f));
+        float width = settings.ArenaHalfSize * 2f;
+        float wallOffset = (width + wallThickness) * 0.5f;
+        Vector3 wallCenter = Vector3.up * (wallHeight * 0.5f);
+        var cage = new GameObject("Cage");
+        cage.transform.SetParent(field, false);
+        cage.transform.position = center;
+
+        AddCageCollider(cage, Vector3.down * 0.05f, new Vector3(width, 0.1f, width));
         for (int side = -1; side <= 1; side += 2)
         {
-            CreateBlock("Cage Wall", wallCenter + Vector3.right * (side * wallOffset),
-                new Vector3(wallThickness, wallHeight, width + 2f * wallThickness), wallColor);
-            CreateBlock("Cage Wall", wallCenter + Vector3.forward * (side * wallOffset),
-                new Vector3(width, wallHeight, wallThickness), wallColor);
+            AddCageCollider(cage, wallCenter + Vector3.right * (side * wallOffset),
+                new Vector3(wallThickness, wallHeight, width + 2f * wallThickness));
+            AddCageCollider(cage, wallCenter + Vector3.forward * (side * wallOffset),
+                new Vector3(width, wallHeight, wallThickness));
         }
+
+        if (settings.CageVisualPrefab != null)
+        {
+            GameObject model = Instantiate(settings.CageVisualPrefab, cage.transform, false);
+            PrimitiveVisual.RemoveColliders(model);
+            return;
+        }
+
+        CreateDefaultCage(cage.transform, width, wallHeight, wallOffset);
     }
 
-    private void CreateBlock(string blockName, Vector3 position, Vector3 scale, Color color)
+    private static void AddCageCollider(GameObject cage, Vector3 position, Vector3 size)
     {
-        GameObject block = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        block.name = blockName;
-        block.transform.SetParent(field, false);
-        block.transform.position = position;
-        block.transform.localScale = scale;
-        Tint(block.GetComponent<MeshRenderer>(), color);
+        BoxCollider box = cage.AddComponent<BoxCollider>();
+        box.center = position;
+        box.size = size;
+    }
+
+    private void CreateDefaultCage(Transform parent, float width, float height, float wallOffset)
+    {
+        GameObject floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        floor.name = "Cage Floor";
+        floor.transform.SetParent(parent, false);
+        floor.transform.localPosition = Vector3.down * 0.05f;
+        floor.transform.localScale = new Vector3(width, 0.1f, width);
+        PrimitiveVisual.RemoveColliders(floor);
+        Mesh cube = floor.GetComponent<MeshFilter>().sharedMesh;
+        MeshRenderer floorRenderer = floor.GetComponent<MeshRenderer>();
+        Tint(floorRenderer, new Color(0.37f, 0.58f, 0.42f));
+
+        int segments = Mathf.CeilToInt(width / 0.4f);
+        var pieces = new List<CombineInstance>();
+        void AddPiece(Vector3 position, Vector3 scale)
+        {
+            pieces.Add(new CombineInstance
+            {
+                mesh = cube,
+                transform = Matrix4x4.TRS(position, Quaternion.identity, scale)
+            });
+        }
+
+        for (int side = -1; side <= 1; side += 2)
+        {
+            float edge = side * wallOffset;
+            for (int i = 0; i <= segments; i++)
+            {
+                float along = Mathf.Lerp(-wallOffset, wallOffset, (float)i / segments);
+                var bar = new Vector3(0.065f, height, 0.065f);
+                AddPiece(new Vector3(edge, height * 0.5f, along), bar);
+                if (i > 0 && i < segments)
+                    AddPiece(new Vector3(along, height * 0.5f, edge), bar);
+            }
+
+            for (int rail = 0; rail < 2; rail++)
+            {
+                float y = rail == 0 ? 0.06f : height - 0.06f;
+                float span = wallOffset * 2f;
+                AddPiece(new Vector3(edge, y, 0f), new Vector3(0.12f, 0.12f, span));
+                AddPiece(new Vector3(0f, y, edge), new Vector3(span, 0.12f, 0.12f));
+            }
+        }
+
+        var grille = new GameObject("Cage Grille", typeof(MeshFilter), typeof(MeshRenderer));
+        grille.transform.SetParent(parent, false);
+        cageGrilleMesh = new Mesh
+        {
+            name = "Cage Grille",
+            indexFormat = UnityEngine.Rendering.IndexFormat.UInt32
+        };
+        cageGrilleMesh.CombineMeshes(pieces.ToArray());
+        grille.GetComponent<MeshFilter>().sharedMesh = cageGrilleMesh;
+        MeshRenderer renderer = grille.GetComponent<MeshRenderer>();
+        renderer.sharedMaterial = floorRenderer.sharedMaterial;
+        Tint(renderer, new Color(0.27f, 0.31f, 0.36f));
     }
 
     public bool IsTarget(Collider target) => targets.ContainsKey(target);
@@ -296,6 +362,8 @@ public sealed class RabbitField : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (cageGrilleMesh != null)
+            Destroy(cageGrilleMesh);
         if (field != null)
             Destroy(field.gameObject);
     }
