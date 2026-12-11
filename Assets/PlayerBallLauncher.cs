@@ -132,10 +132,8 @@ public sealed class PlayerBallLauncher : MonoBehaviour
         label.rectTransform.anchorMax = Vector2.one;
         label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
         bool noRabbits = rabbitField.GameOverReason == RabbitField.EndReason.NoRabbits;
-        label.font = noRabbits
-            ? Resources.Load<Font>("GameOverJapanese")
-            : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        label.text = noRabbits ? "GAME OVER\n(精神崩壊)" : "GAME OVER\nCrushed by rabbits";
+        label.font = Resources.Load<Font>("GameOverJapanese");
+        label.text = noRabbits ? "GAME OVER\n(精神崩壊)" : "GAME OVER\nウサギに圧死した";
         label.fontSize = 27;
         label.alignment = TextAnchor.MiddleCenter;
         label.color = Color.white;
