@@ -9,6 +9,7 @@ internal sealed class CagePlayerCollision
     private const float HalfHeight = 0.8f;
     private const float Clearance = 0.001f;
     private const float EscapeStep = 0.15f;
+    private const float OverheadPushSpeed = 4f;
     private const float CrushDelay = 0.4f;
 
     private readonly RabbitField rabbitField;
@@ -38,12 +39,18 @@ internal sealed class CagePlayerCollision
         CollectContacts(position, movement.magnitude);
         for (int i = 0; i < 4; i++)
         {
-            float pressure = MeasurePressure(position, out Vector3 push, out _);
-            if (pressure <= Clearance)
+            var pressure = MeasurePressure(position);
+            if (pressure.Amount <= Clearance)
                 break;
 
-            Vector3 pushed = ClampToCage(position + Vector3.ClampMagnitude(push, EscapeStep));
-            if (MeasurePressure(pushed, out _, out _) >= pressure - Clearance)
+            if (pressure.OverheadContact)
+            {
+                position = SlideFromOverhead(position, pressure.Amount, pressure.Push.normalized, deltaTime);
+                break;
+            }
+
+            Vector3 pushed = ClampToCage(position + Vector3.ClampMagnitude(pressure.Push, EscapeStep));
+            if (MeasurePressure(pushed).Amount >= pressure.Amount - Clearance)
                 break;
 
             position = pushed;
@@ -58,9 +65,9 @@ internal sealed class CagePlayerCollision
             position = TryMove(position, new Vector3(0f, 0f, step.z));
         }
 
-        float remainingPressure = MeasurePressure(position, out _, out bool stackContact);
-        trappedTime = stackContact && remainingPressure > Clearance &&
-            IsBlockedOnThreeSides(position, remainingPressure, forward)
+        var remaining = MeasurePressure(position);
+        trappedTime = remaining.StackContact && remaining.Amount > Clearance &&
+            IsBlockedOnThreeSides(position, remaining.Amount, forward)
             ? trappedTime + deltaTime
             : 0f;
         if (trappedTime >= CrushDelay)
@@ -96,9 +103,22 @@ internal sealed class CagePlayerCollision
     private Vector3 TryMove(Vector3 position, Vector3 step)
     {
         Vector3 next = ClampToCage(position + step);
-        return MeasurePressure(next, out _, out _) <= MeasurePressure(position, out _, out _) + Clearance
+        return MeasurePressure(next).Amount <= MeasurePressure(position).Amount + Clearance
             ? next
             : position;
+    }
+
+    private Vector3 SlideFromOverhead(Vector3 position, float pressure, Vector3 preferred, float deltaTime)
+    {
+        float distance = Mathf.Min(EscapeStep, OverheadPushSpeed * deltaTime);
+        for (int side = 0; side < 8; side++)
+        {
+            Vector3 direction = Quaternion.AngleAxis(45f * side, Vector3.up) * preferred;
+            if (CanEscape(position, pressure, direction))
+                return TryMove(position, direction * distance);
+        }
+
+        return position;
     }
 
     private bool IsBlockedOnThreeSides(Vector3 position, float pressure, Vector3 forward)
@@ -123,7 +143,7 @@ internal sealed class CagePlayerCollision
         for (int i = 0; i < 4; i++)
         {
             position = ClampToCage(position + step);
-            float nextPressure = MeasurePressure(position, out _, out _);
+            float nextPressure = MeasurePressure(position).Amount;
             if (nextPressure > pressure + Clearance)
                 return false;
             if (nextPressure < pressure - Clearance)
@@ -133,12 +153,13 @@ internal sealed class CagePlayerCollision
         return false;
     }
 
-    private float MeasurePressure(Vector3 position, out Vector3 push, out bool stackContact)
+    private (float Amount, Vector3 Push, bool StackContact, bool OverheadContact) MeasurePressure(Vector3 position)
     {
         float total = 0f;
         float strongest = 0f;
-        push = Vector3.zero;
-        stackContact = false;
+        Vector3 push = Vector3.zero;
+        bool stackContact = false;
+        bool overheadContact = false;
         Vector3 center = position + body.center;
         foreach (var (rabbit, fromStack) in contacts)
         {
@@ -153,6 +174,7 @@ internal sealed class CagePlayerCollision
                 continue;
 
             stackContact |= fromStack;
+            overheadContact |= rabbit.min.y >= center.y;
             total += overlap * overlap;
             if (overlap > strongest)
             {
@@ -163,7 +185,7 @@ internal sealed class CagePlayerCollision
             }
         }
 
-        return total;
+        return (total, push, stackContact, overheadContact);
     }
 
     private Vector3 ClampToCage(Vector3 position)
