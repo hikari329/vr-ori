@@ -18,6 +18,7 @@ public sealed class RabbitField : MonoBehaviour
     private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
     private readonly List<Rabbit> rabbits = new();
     private readonly Dictionary<Collider, Rabbit> targets = new();
+    private readonly Dictionary<Vector2Int, int> landingColumns = new();
     private Vector3 center;
     private Transform field;
     private float hopElapsed;
@@ -29,7 +30,7 @@ public sealed class RabbitField : MonoBehaviour
         CreateCage();
 
         Vector3 forward = Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
-        SpawnRabbit(center + forward * 3f);
+        SpawnRabbit(center + forward * 3f + Vector3.up * (settings.RabbitSize * 0.5f));
     }
 
     private void Update()
@@ -42,6 +43,7 @@ public sealed class RabbitField : MonoBehaviour
         while (hopElapsed >= duration)
         {
             hopElapsed -= duration;
+            landingColumns.Clear();
             int landingCount = rabbits.Count;
             for (int i = 0; i < landingCount; i++)
             {
@@ -106,6 +108,10 @@ public sealed class RabbitField : MonoBehaviour
 
     public bool IsTarget(Collider target) => targets.ContainsKey(target);
 
+    public bool TookOffFromStack(Collider target) =>
+        targets.TryGetValue(target, out Rabbit rabbit) &&
+        rabbit.Takeoff.y > center.y + settings.RabbitSize;
+
     public void RemoveRabbit(Collider target)
     {
         if (!targets.TryGetValue(target, out Rabbit rabbit))
@@ -138,7 +144,6 @@ public sealed class RabbitField : MonoBehaviour
         }
 
         var rabbit = new Rabbit { Collider = collider, OffspringCount = isRare ? 3 : 1 };
-        position.y = center.y + settings.RabbitSize * 0.5f;
         model.transform.position = position;
         BeginHop(rabbit, position);
         rabbits.Add(rabbit);
@@ -151,12 +156,15 @@ public sealed class RabbitField : MonoBehaviour
         Vector2 chase = new Vector2(towardPlayer.x, towardPlayer.z).normalized;
         Vector2 offset = (Random.insideUnitCircle.normalized + 0.5f * chase).normalized *
             settings.RabbitHopDistance;
-        float limit = Mathf.Max(0f, settings.ArenaHalfSize - settings.RabbitSize * 0.5f);
+        float size = settings.RabbitSize;
+        int edge = Mathf.Max(0, Mathf.FloorToInt((settings.ArenaHalfSize - size * 0.5f) / size));
+        var column = new Vector2Int(
+            Mathf.Clamp(Mathf.RoundToInt((takeoff.x + offset.x - center.x) / size), -edge, edge),
+            Mathf.Clamp(Mathf.RoundToInt((takeoff.z + offset.y - center.z) / size), -edge, edge));
+        landingColumns.TryGetValue(column, out int layer);
+        landingColumns[column] = layer + 1;
         rabbit.Takeoff = takeoff;
-        rabbit.Landing = new Vector3(
-            Mathf.Clamp(takeoff.x + offset.x, center.x - limit, center.x + limit),
-            takeoff.y,
-            Mathf.Clamp(takeoff.z + offset.y, center.z - limit, center.z + limit));
+        rabbit.Landing = center + new Vector3(column.x * size, (layer + 0.5f) * size, column.y * size);
     }
 
     private static void Tint(MeshRenderer renderer, Color color)

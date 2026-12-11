@@ -15,7 +15,7 @@ internal sealed class CagePlayerCollision
     private readonly Vector3 cageCenter;
     private readonly float cageLimit;
     private readonly BoxCollider body;
-    private readonly List<Bounds> contacts = new();
+    private readonly List<(Bounds Bounds, bool FromStack)> contacts = new();
     private Collider[] nearby = new Collider[32];
     private float trappedTime;
 
@@ -36,12 +36,12 @@ internal sealed class CagePlayerCollision
         CollectContacts(position, movement.magnitude);
         for (int i = 0; i < 4; i++)
         {
-            float pressure = MeasurePressure(position, out Vector3 push);
+            float pressure = MeasurePressure(position, out Vector3 push, out _);
             if (pressure <= Clearance)
                 break;
 
             Vector3 pushed = ClampToCage(position + Vector3.ClampMagnitude(push, EscapeStep));
-            if (MeasurePressure(pushed, out _) >= pressure - Clearance)
+            if (MeasurePressure(pushed, out _, out _) >= pressure - Clearance)
                 break;
 
             position = pushed;
@@ -56,8 +56,8 @@ internal sealed class CagePlayerCollision
             position = TryMove(position, new Vector3(0f, 0f, step.z));
         }
 
-        float remainingPressure = MeasurePressure(position, out _);
-        trappedTime = remainingPressure > Clearance && !HasEscape(position, remainingPressure)
+        float remainingPressure = MeasurePressure(position, out _, out bool stackContact);
+        trappedTime = stackContact && remainingPressure > Clearance && !HasEscape(position, remainingPressure)
             ? trappedTime + deltaTime
             : 0f;
         if (trappedTime >= CrushDelay)
@@ -85,7 +85,7 @@ internal sealed class CagePlayerCollision
         for (int i = 0; i < count; i++)
         {
             if (rabbitField.IsTarget(nearby[i]))
-                contacts.Add(nearby[i].bounds);
+                contacts.Add((nearby[i].bounds, rabbitField.TookOffFromStack(nearby[i])));
             nearby[i] = null;
         }
     }
@@ -93,7 +93,7 @@ internal sealed class CagePlayerCollision
     private Vector3 TryMove(Vector3 position, Vector3 step)
     {
         Vector3 next = ClampToCage(position + step);
-        return MeasurePressure(next, out _) <= MeasurePressure(position, out _) + Clearance
+        return MeasurePressure(next, out _, out _) <= MeasurePressure(position, out _, out _) + Clearance
             ? next
             : position;
     }
@@ -109,7 +109,7 @@ internal sealed class CagePlayerCollision
             for (int i = 0; i < 4; i++)
             {
                 next = ClampToCage(next + step);
-                float nextPressure = MeasurePressure(next, out _);
+                float nextPressure = MeasurePressure(next, out _, out _);
                 if (nextPressure > pressure + Clearance)
                     break;
                 if (nextPressure < pressure - Clearance)
@@ -120,13 +120,14 @@ internal sealed class CagePlayerCollision
         return false;
     }
 
-    private float MeasurePressure(Vector3 position, out Vector3 push)
+    private float MeasurePressure(Vector3 position, out Vector3 push, out bool stackContact)
     {
         float total = 0f;
         float strongest = 0f;
         push = Vector3.zero;
+        stackContact = false;
         Vector3 center = position + body.center;
-        foreach (Bounds rabbit in contacts)
+        foreach (var (rabbit, fromStack) in contacts)
         {
             Vector3 difference = center - rabbit.center;
             if (Mathf.Abs(difference.y) >= HalfHeight + rabbit.extents.y)
@@ -138,6 +139,7 @@ internal sealed class CagePlayerCollision
             if (overlap <= 0f)
                 continue;
 
+            stackContact |= fromStack;
             total += overlap * overlap;
             if (overlap > strongest)
             {
